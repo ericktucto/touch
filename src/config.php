@@ -2,11 +2,11 @@
 
 use Clockwork\Support\Vanilla\Clockwork;
 use Http\Factory\Guzzle\ResponseFactory;
+use Illuminate\Contracts\Events\Dispatcher as DispatcherContract;
 use Illuminate\Database\ConnectionResolverInterface;
-use Psr\Container\ContainerInterface;
 use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use Touch\Core\Clockwork\Laravel\Dispatcher as ClockworkDispatcher;
 use Touch\Core\Factories\{
     Clockwork as ClockworkFactory,
     EloquentConnection as EloquentConnectionFactory,
@@ -19,6 +19,7 @@ use Touch\Core\Factories\{
 use Touch\Http\EngineTemplate;
 use Touch\Http\Router;
 
+use function DI\autowire;
 use function DI\factory;
 
 return [
@@ -30,6 +31,7 @@ return [
         EloquentConnectionFactory::class,
         "create",
     ]),
+    DispatcherContract::class => autowire(ClockworkDispatcher::class),
     Clockwork::class => factory([ClockworkFactory::class, "create"]),
     EngineTemplate::class => factory([EngineTemplateFactory::class, "create"]),
     "twig" => factory([TwigFactory::class, "create"]),

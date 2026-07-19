@@ -2,35 +2,30 @@
 
 namespace Touch\Core\Factories;
 
-use Clockwork\Support\Vanilla\Clockwork;
+use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Database\{Connection, ConnectionResolver};
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Grammars\MySqlGrammar;
 use Illuminate\Database\Query\Grammars\SQLiteGrammar;
+use InvalidArgumentException;
 use PDO;
 use Psr\Container\ContainerInterface;
-use Touch\Core\Clockwork\DataSource\EloquentDataSource;
-use Touch\Core\Clockwork\Laravel\Dispatcher;
 
 class EloquentConnection
 {
     public static function create(ContainerInterface $container)
     {
-        $dispatcher = new Dispatcher();
-        Model::setEventDispatcher($dispatcher);
-
-      /** @var \Noodlehaus\Config $config */
+        /** @var \Noodlehaus\Config $config */
         $config = $container->get("config");
         $databases = $config->get("databases", []);
 
-        $default = static::getDefaultNameConnection($databases);
+        $dispatcher = $container->get(Dispatcher::class);
         $connections = static::createConnections($databases, $dispatcher);
 
         $resolver = new ConnectionResolver($connections);
-        $resolver->setDefaultConnection($default);
-        Model::setConnectionResolver($resolver);
+        $resolver->setDefaultConnection(
+            static::getDefaultNameConnection($databases),
+        );
 
-        $container->get(Clockwork::class)->addDataSource(self::getDataSource());
         return $resolver;
     }
 
@@ -40,14 +35,20 @@ class EloquentConnection
             return $databases["default"];
         }
         $names = array_keys($databases);
-        return array_filter($names, fn($name) => $name !== "default")[0];
+        $filtered = array_values(array_filter($names, fn($name) => $name !== "default"));
+
+        if ($filtered === []) {
+            throw new InvalidArgumentException("Don't have configured database in 'databases' key");
+        }
+
+        return $filtered[0];
     }
 
     protected static function createConnections(array $databases, Dispatcher $dispatcher): array
     {
         $connections = [];
         foreach ($databases as $connName => $configDb) {
-          // continue if is default
+            // continue if is default
             if ($connName === "default") {
                 continue;
             }
@@ -56,11 +57,12 @@ class EloquentConnection
 
             $conn = match ($driver) {
                 "mysql" => static::buildMysqlConnection(
-                    $configDb
+                    $configDb,
                 ),
                 "sqlite" => static::buildSqliteConnection(
-                    $configDb
+                    $configDb,
                 ),
+                default => throw new InvalidArgumentException("Driver {$driver} not supported in '{$connName}' connection."),
             };
 
             $conn->setEventDispatcher($dispatcher);
@@ -76,7 +78,7 @@ class EloquentConnection
         $dbname = $config["dbname"];
         $user = $config["user"];
         $password = $config["password"];
-        $pdo = new PDO("mysql:host={$host};dbname={$dbname}", $user, $password);
+        $pdo = fn() => new PDO("mysql:host={$host};dbname={$dbname}", $user, $password);
         $conn = new Connection($pdo, $dbname);
         $conn->setQueryGrammar(new MySqlGrammar());
         return $conn;
@@ -85,19 +87,9 @@ class EloquentConnection
     protected static function buildSqliteConnection(array $config): Connection
     {
         $path = $config["path"];
-        $pdo = new PDO("sqlite:{$path}");
+        $pdo = fn() => new PDO("sqlite:{$path}");
         $conn = new Connection($pdo);
         $conn->setQueryGrammar(new SQLiteGrammar());
         return $conn;
-    }
-
-    protected static function getDataSource()
-    {
-        $dataSource = new EloquentDataSource(
-            Model::getConnectionResolver(),
-            Model::getEventDispatcher()
-        );
-        $dataSource->listenToEvents();
-        return $dataSource;
     }
 }

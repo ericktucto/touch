@@ -5,6 +5,7 @@ namespace Touch\Core;
 use DI\Container;
 use DI\ContainerBuilder;
 use Exception;
+use Touch\Core\Contracts\ServiceProvider;
 use Touch\Core\Factories\Config as ConfigFactory;
 
 use function DI\factory;
@@ -15,6 +16,9 @@ class Kernel
     protected string $projectPath;
     protected string $nameConfig;
     protected ContainerBuilder $builder;
+
+    /** @var ServiceProvider[] */
+    protected array $providers = [];
 
     public function __construct(?string $projectPath = null)
     {
@@ -61,7 +65,14 @@ class Kernel
 
     public function build(): void
     {
+        foreach ($this->providers as $provider) {
+            $provider->register($this->builder);
+        }
         $this->container = $this->builder->build();
+
+        foreach ($this->providers as $provider) {
+            $provider->boot($this->builder);
+        }
     }
 
     public function getContainer(): Container
