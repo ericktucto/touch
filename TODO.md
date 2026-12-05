@@ -15,17 +15,14 @@ Sirve a tres propósitos a la vez, y cada decisión debe respetar los tres:
 
 | Hito | Objetivo | Estado |
 |---|---|---|
-| Fase 1 · `v1.0.3-alpha` | Núcleo estable para APIs JSON, con una CI que lo garantiza | Hecho, falta publicar |
-| Fase 2 | Núcleo mínimo: Eloquent, Twig, Clockwork y Whoops pasan a ser plugins | Siguiente |
+| Fase 1 · `v1.0.3-alpha` | Núcleo estable para APIs JSON, con una CI que lo garantiza | Publicado |
+| Fase 2 | Núcleo mínimo: Eloquent, Twig, Clockwork y Whoops pasan a ser plugins | En curso |
 | Fase 3 | Features para APIs reales: validación, errores, 405, bodies de formulario | Pendiente |
 | Primera estable | API pública congelada y documentada, tras las fases 2 y 3 | Pendiente |
 
 ## Ahora
 
-- [ ] Publicar la Fase 1 en Packagist.
-- [x] Herramientas de publicación: `scripts/release.sh` (`composer release -- vX.Y.Z`), workflow `release.yml`
-      (GitHub Release y respaldo para Packagist), skill `/release` de Claude Code y `.gitattributes` para que el
-      paquete instalado no incluya tests ni configuración de desarrollo.
+Fase 2: núcleo mínimo con plugins (sección siguiente).
 
 ## Fase 2: núcleo mínimo con plugins
 
@@ -84,3 +81,7 @@ provider y tenga sus propios tests; y la CI siga en verde.
 - Se eliminó `RouteBuilder`, que estaba roto y no se usaba.
 - Tests: de 11 a 37. `composer check` (phpunit, phpcs, php-cs-fixer y psalm) se exige en la CI.
 - README con ejemplos verificados y nueva sección de middleware; la clave de config es `views`.
+- Herramientas de publicación: `scripts/release.sh` (`composer release -- vX.Y.Z`), workflow `release.yml`
+  (GitHub Release y respaldo para Packagist), skill `/release` de Claude Code y `.gitattributes` para que el
+  paquete instalado no incluya tests ni configuración de desarrollo.
+- Publicada en Packagist como `v1.0.3-alpha`.
