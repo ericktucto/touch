@@ -7,9 +7,8 @@ use League\Event\HasEventName;
 
 class EloquentEvent implements HasEventName
 {
-    public function __construct(protected string $name, protected ?Model $model = null)
-    {
-    }
+    public function __construct(protected string $name, protected ?Model $model = null) {}
+    #[\Override]
     public function eventName(): string
     {
         return $this->name;

@@ -1,4 +1,5 @@
-view: "./views" # optional
+env: local # local, testing or production (Whoops and Clockwork only run in local)
+views: "./views" # optional, Twig templates directory (default: views)
 databases:
   mysql:
     driver: mysql
@@ -6,4 +7,9 @@ databases:
     dbname: application
     user: root
     password:
-
+  # sqlite example, uses the "path" key
+  # local:
+  #   driver: sqlite
+  #   path: ./database.sqlite
+  # optional: name of the default connection (first one if omitted)
+  # default: mysql

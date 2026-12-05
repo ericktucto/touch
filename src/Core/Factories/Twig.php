@@ -15,13 +15,15 @@ class Twig
     {
         $path = static::getPathViews($container, $container->get("config"));
         $env = new Environment(new FilesystemLoader($path));
-        $container->get(Clockwork::class)->addDataSource(self::getDataSource($env));
+        if ($container->get("config")->get("env") === "local") {
+            $container->get(Clockwork::class)->addDataSource(self::getDataSource($env));
+        }
         return $env;
     }
 
     protected static function getPathViews(
         ContainerInterface $container,
-        Config $config
+        Config $config,
     ): string {
         $name = $config->get("views", "views");
         $projectPath = $container->get('path');
@@ -29,7 +31,7 @@ class Twig
             0 => $name,
             default => "{$projectPath}/{$name}",
         };
-      // delete "/" on end string
+        // delete "/" on end string
         return preg_replace("/\/$/", "", $path);
     }
 

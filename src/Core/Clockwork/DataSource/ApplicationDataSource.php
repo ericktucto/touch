@@ -12,10 +12,10 @@ class ApplicationDataSource implements DataSourceInterface
 {
     public function __construct(
         protected Router $router,
-        protected ContainerInterface $container
-    ) {
-    }
+        protected ContainerInterface $container,
+    ) {}
 
+    #[\Override]
     public function resolve(Request $request)
     {
         $request->controller = $this->getController($request);
@@ -29,26 +29,24 @@ class ApplicationDataSource implements DataSourceInterface
         $match = $dispatcher->dispatch($request->method, $request->uri);
         $callable = $match[1]->getCallable($this->container);
 
-      // if use magic method __invoke
+        // if use magic method __invoke
         if (is_object($callable)) {
             return get_class($callable);
         }
 
-      // if use syntax [controller, method] or "controller::method"
+        // if use syntax [controller, method] or "controller::method"
         if (is_array($callable)) {
             [$controller, $method] = $callable;
             return get_class($controller) . "@{$method}";
         }
 
-      // if use anonymous function
+        // if use anonymous function
         return "Closure";
     }
 
-    public function extend(Request $request)
-    {
-    }
+    #[\Override]
+    public function extend(Request $request) {}
 
-    public function reset()
-    {
-    }
+    #[\Override]
+    public function reset() {}
 }

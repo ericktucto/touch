@@ -1,0 +1,135 @@
+<?php
+
+namespace Touch\Tests\Integration;
+
+use DI\ContainerBuilder;
+use GuzzleHttp\Psr7\ServerRequest;
+use PHPUnit\Framework\Attributes\Test;
+use Psr\Container\ContainerInterface;
+use Psr\Http\Message\ResponseFactoryInterface;
+use stdClass;
+use Touch\Application;
+use Touch\Core\Contracts\AbstractServiceProvider;
+use Touch\Core\Factories\ServerRequest as ServerRequestFactory;
+use Touch\Core\Factories\TouchStrategy as TouchStrategyFactory;
+use Touch\Core\Kernel;
+use Touch\Exceptions\NotExistsConfig;
+use Touch\Http\Request;
+use Touch\Http\TouchStrategy;
+
+class CoreFixesTest extends TestCase
+{
+    #[Test]
+    public function request_from_globals_keeps_params(): void
+    {
+        $backup = [$_SERVER, $_GET, $_COOKIE, $_POST, $_FILES];
+        try {
+            $_SERVER = array_merge($_SERVER, [
+                'REQUEST_METHOD' => 'POST',
+                'REQUEST_URI' => '/hello?a=1',
+                'HTTP_HOST' => 'localhost',
+            ]);
+            $_GET = ['a' => '1'];
+            $_COOKIE = ['session' => 'abc'];
+            $_POST = ['name' => 'erick'];
+            $_FILES = [];
+
+            $request = ServerRequestFactory::create();
+        } finally {
+            [$_SERVER, $_GET, $_COOKIE, $_POST, $_FILES] = $backup;
+        }
+
+        $this->assertInstanceOf(Request::class, $request);
+        $this->assertSame('1', $request->query('a'));
+        $this->assertSame(['session' => 'abc'], $request->getCookieParams());
+        $this->assertSame(['name' => 'erick'], $request->getParsedBody());
+        $this->assertSame([], $request->getUploadedFiles());
+    }
+
+    #[Test]
+    public function body_can_be_read_many_times(): void
+    {
+        $request = new Request('POST', '/', [], '{"name":"erick"}');
+        $this->assertSame('erick', $request->body('name'));
+        $this->assertSame('erick', $request->body('name'));
+        $this->assertInstanceOf(stdClass::class, $request->body());
+        $this->assertSame('erick', $request->body()->name);
+        $this->assertSame('x', $request->body('missing', 'x'));
+    }
+
+    #[Test]
+    public function body_not_json_returns_default(): void
+    {
+        $request = new Request('POST', '/', [], 'not json');
+        $this->assertEquals(new stdClass(), $request->body());
+        $this->assertSame('d', $request->body('a', 'd'));
+    }
+
+    #[Test]
+    public function production_twig_does_not_expose_clockwork(): void
+    {
+        $kernel = new Kernel('./tests/Integration/Fixtures/config.prod.yml');
+        $app = Application::create($kernel);
+        $twig = $app->getContainer()->get('twig');
+        $this->assertStringContainsString('hello erick', $twig->render('index.twig'));
+
+        $response = $app->handle(new ServerRequest('GET', '/__clockwork/algo'));
+        $this->assertSame(404, $response->getStatusCode());
+    }
+
+    #[Test]
+    public function missing_config_throws_with_path(): void
+    {
+        $kernel = new Kernel('./tests/Integration/Fixtures/nope/missing.yml');
+        $kernel->build();
+        try {
+            $kernel->getContainer()->get('config');
+            $this->fail('Expected NotExistsConfig');
+        } catch (NotExistsConfig $e) {
+            $this->assertStringContainsString('./tests/Integration/Fixtures/nope/missing.yml', $e->getMessage());
+        }
+    }
+
+    #[Test]
+    public function providers_receive_builder_and_container(): void
+    {
+        $provider = new class extends AbstractServiceProvider {
+            public mixed $registered = null;
+            public mixed $booted = null;
+
+            public function register(ContainerBuilder $builder): void
+            {
+                $this->registered = $builder;
+            }
+
+            public function boot(ContainerInterface $container): void
+            {
+                $this->booted = $container;
+            }
+        };
+        $kernel = new class ('./tests/Integration/Fixtures/config.yml', $provider) extends Kernel {
+            public function __construct(string $path, object $provider)
+            {
+                parent::__construct($path);
+                $this->providers[] = $provider;
+            }
+        };
+        $kernel->build();
+
+        $this->assertSame($kernel->getBuilder(), $provider->registered);
+        $this->assertSame($kernel->getContainer(), $provider->booted);
+    }
+
+    #[Test]
+    public function touch_strategy_factory_builds(): void
+    {
+        $kernel = new Kernel('./tests/Integration/Fixtures/config.yml');
+        $kernel->build();
+        $strategy = TouchStrategyFactory::create($kernel->getContainer());
+        $this->assertInstanceOf(TouchStrategy::class, $strategy);
+        $this->assertInstanceOf(
+            ResponseFactoryInterface::class,
+            $kernel->getContainer()->get(ResponseFactoryInterface::class),
+        );
+    }
+}

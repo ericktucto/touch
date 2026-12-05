@@ -63,7 +63,8 @@ class Config
             || !in_array($config->get("env"), static::$allowed_environment, true)
         ) {
             throw new BadStructBasicConfig(
-                "Not Found Config 'env', please create 'env' key in config and use values 'local', 'testing' or 'production'",
+                "Not Found Config 'env', please create 'env' key in config "
+                . "and use values 'local', 'testing' or 'production'",
                 1,
             );
         }
@@ -73,6 +74,6 @@ class Config
         if (file_exists($path)) {
             return $path;
         }
-        throw new NotExistsConfig("Error Processing Request", 1);
+        throw new NotExistsConfig("Not exists config file: {$path}", 1);
     }
 }

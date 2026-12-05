@@ -41,3 +41,12 @@ jobs:
 
       - name: Run tests
         run: ./vendor/bin/phpunit --testdox
+
+      - name: Run phpcs
+        run: ./vendor/bin/phpcs --standard=phpcs.xml
+
+      - name: Run php-cs-fixer
+        run: ./vendor/bin/php-cs-fixer fix --dry-run --diff
+
+      - name: Run psalm
+        run: ./vendor/bin/psalm --no-cache --output-format=github

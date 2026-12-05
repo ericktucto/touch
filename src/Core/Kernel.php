@@ -45,6 +45,12 @@ class Kernel
         if (is_file($path)) {
             return dirname($path);
         }
+        if (
+            !file_exists($path)
+            && in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), ['yml', 'yaml', 'json', 'php'], true)
+        ) {
+            return dirname($path);
+        }
         return $path;
     }
 
@@ -71,7 +77,7 @@ class Kernel
         $this->container = $this->builder->build();
 
         foreach ($this->providers as $provider) {
-            $provider->boot($this->builder);
+            $provider->boot($this->container);
         }
     }
 

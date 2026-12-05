@@ -7,9 +7,7 @@ use Touch\Http\Response;
 
 class EngineTemplate
 {
-    public function __construct(protected Environment $twig)
-    {
-    }
+    public function __construct(protected Environment $twig) {}
     public function render(string $view, array $data = [])
     {
         $name = str_replace(".", "/", $view) . ".twig";

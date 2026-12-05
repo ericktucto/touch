@@ -3,18 +3,36 @@
 namespace Touch\Tests\Integration;
 
 use GuzzleHttp\Psr7\ServerRequest;
+use InvalidArgumentException;
 use League\Route\RouteGroup;
+use Override;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ResponseInterface;
 use Touch\Application;
 use Touch\Core\Kernel;
 use Touch\Http\Response;
 use Touch\Tests\Integration\Fixtures\Middlewares\ApiKeyMiddleware;
+use Touch\Tests\Integration\Fixtures\Definitions\Bar;
+use Touch\Tests\Integration\Fixtures\Definitions\Objects\Foo;
 use Touch\Tests\Integration\Fixtures\Middlewares\AuthMiddleware;
+use Touch\Tests\Integration\Fixtures\Middlewares\DependentMiddleware;
+use Touch\Tests\Integration\Fixtures\Middlewares\TraceFirst;
+use Touch\Tests\Integration\Fixtures\Middlewares\TraceMiddleware;
+use Touch\Tests\Integration\Fixtures\Middlewares\TraceSecond;
+use Touch\Tests\Integration\Fixtures\Middlewares\TraceThird;
 use Touch\Tests\Integration\TestCase;
+use stdClass;
 
 class MiddlewareOnRouterTest extends TestCase
 {
+    #[Override]
+    protected function setUp(): void
+    {
+        parent::setUp();
+        TraceMiddleware::$log = [];
+    }
+
     #[Test]
     public function use_container_to_create_middleware(): void
     {
@@ -204,5 +222,144 @@ class MiddlewareOnRouterTest extends TestCase
         );
         $response = $app->handle($request);
         $this->assertEquals(200, $response->getStatusCode());
+
+        // each middleware of the array must be applied
+        foreach ([['X-API-KEY' => 'key'], ['Authorization' => 'Bearer token']] as $headers) {
+            $response = $app->handle(new ServerRequest('GET', '/api/v3/users', $headers));
+            $this->assertEquals(401, $response->getStatusCode());
+        }
+        $response = $app->handle(new ServerRequest('GET', '/api/v3/users'));
+        $this->assertEquals(401, $response->getStatusCode());
+    }
+
+    #[Test]
+    public function lazy_middleware_on_route_and_group_chained(): void
+    {
+        $kernel = new Kernel('./tests/Integration/Fixtures/config.yml');
+        $app = Application::create($kernel);
+
+        $app->route()
+            ->get('/r', fn() => Response::json(['message' => 'r']))
+            ->lazyMiddleware(AuthMiddleware::class);
+        $app->route()
+            ->group('/g', fn(RouteGroup $g) => $g->get('/x', fn() => Response::json(['message' => 'x'])))
+            ->lazyMiddlewares([AuthMiddleware::class, ApiKeyMiddleware::class]);
+
+        $this->assertEquals(401, $app->handle(new ServerRequest('GET', '/r'))->getStatusCode());
+        $this->assertEquals(
+            200,
+            $app->handle(new ServerRequest('GET', '/r', ['Authorization' => 'x']))->getStatusCode(),
+        );
+        $this->assertEquals(
+            401,
+            $app->handle(new ServerRequest('GET', '/g/x', ['Authorization' => 'x']))->getStatusCode(),
+        );
+        $this->assertEquals(
+            200,
+            $app->handle(new ServerRequest('GET', '/g/x', ['Authorization' => 'x', 'X-API-KEY' => 'k']))
+                ->getStatusCode(),
+        );
+    }
+
+    #[Test]
+    public function global_middleware_accepts_array_in_order(): void
+    {
+        $kernel = new Kernel('./tests/Integration/Fixtures/config.yml');
+        $app = Application::create($kernel);
+        $app->route()->middleware([TraceFirst::class, new TraceSecond(), TraceThird::class]);
+        $app->route()->get('/a', fn() => Response::json(['message' => 'a']));
+
+        $this->assertEquals(200, $app->handle(new ServerRequest('GET', '/a'))->getStatusCode());
+        $this->assertSame([TraceFirst::class, TraceSecond::class, TraceThird::class], TraceMiddleware::$log);
+    }
+
+    #[Test]
+    public function order_is_global_then_group_then_route(): void
+    {
+        $kernel = new Kernel('./tests/Integration/Fixtures/config.yml');
+        $app = Application::create($kernel);
+        $app->route()->middleware(TraceFirst::class);
+        $app->route()
+            ->group(
+                '/g',
+                fn(RouteGroup $g) => $g->get('/x', fn() => Response::json(['message' => 'x']))
+                    ->lazyMiddleware(TraceThird::class),
+                TraceSecond::class,
+            );
+
+        $this->assertEquals(200, $app->handle(new ServerRequest('GET', '/g/x'))->getStatusCode());
+        $this->assertSame([TraceFirst::class, TraceSecond::class, TraceThird::class], TraceMiddleware::$log);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function invalidMiddleware(): array
+    {
+        return [
+            'nonexistent class' => ['NoSuchClass'],
+            'class that is not a middleware' => [stdClass::class],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('invalidMiddleware')]
+    public function global_middleware_fails_on_registration(string $class): void
+    {
+        $app = Application::create(new Kernel('./tests/Integration/Fixtures/config.yml'));
+
+        $this->expectException(InvalidArgumentException::class);
+        $app->route()->middleware($class);
+    }
+
+    #[Test]
+    #[DataProvider('invalidMiddleware')]
+    public function group_middleware_fails_on_registration(string $class): void
+    {
+        $app = Application::create(new Kernel('./tests/Integration/Fixtures/config.yml'));
+
+        $this->expectException(InvalidArgumentException::class);
+        $app->route()->group('/g', fn(RouteGroup $g) => $g, $class);
+    }
+
+    #[Test]
+    #[DataProvider('invalidMiddleware')]
+    public function array_with_invalid_middleware_fails_on_registration(string $class): void
+    {
+        $app = Application::create(new Kernel('./tests/Integration/Fixtures/config.yml'));
+
+        $this->expectException(InvalidArgumentException::class);
+        $app->route()->middleware([AuthMiddleware::class, $class]);
+    }
+
+    #[Test]
+    public function middleware_with_constructor_dependency_global(): void
+    {
+        $kernel = new Kernel('./tests/Integration/Fixtures/config.yml');
+        $kernel->add(Foo::class, Bar::class);
+        $app = Application::create($kernel);
+        $app->route()->middleware(DependentMiddleware::class);
+        $app->route()->get('/d', fn() => Response::json(['message' => 'd']));
+
+        $response = $app->handle(new ServerRequest('GET', '/d'));
+        $this->assertEquals(200, $response->getStatusCode());
+        $this->assertSame('yes', $response->getHeaderLine('X-Foo'));
+    }
+
+    #[Test]
+    public function middleware_with_constructor_dependency_in_group(): void
+    {
+        $kernel = new Kernel('./tests/Integration/Fixtures/config.yml');
+        $kernel->add(Foo::class, Bar::class);
+        $app = Application::create($kernel);
+        $app->route()->group(
+            '/g',
+            fn(RouteGroup $g) => $g->get('/d', fn() => Response::json(['message' => 'd'])),
+            DependentMiddleware::class,
+        );
+
+        $response = $app->handle(new ServerRequest('GET', '/g/d'));
+        $this->assertEquals(200, $response->getStatusCode());
+        $this->assertSame('yes', $response->getHeaderLine('X-Foo'));
     }
 }

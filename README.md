@@ -7,9 +7,12 @@ Microframework PHP, create to web applications with Touch
   - [Steps to create basic application](#steps-to-create-basic-application)
     - [1. Create config.yml](#1-create-configyml)
     - [2. Create index.php file](#2-create-indexphp-file)
+    - [3. Optional config keys](#3-optional-config-keys)
   - [Integrated Packages](#integrated-packages)
   - [Ecosystem](#ecosystem)
     - [Routing](#routing)
+    - [Middleware](#middleware)
+    - [Templates with Twig](#templates-with-twig)
 
 ## Install with Composer
 ```bash
@@ -21,8 +24,11 @@ composer require ericktucto/touch
 ### 1. Create `config.yml`
 
 ```yml
-env: local # local or production
+env: local # required: local, testing or production
 ```
+
+`env` is required and must be one of `local`, `testing` or `production`; any other value (or a missing key)
+throws `BadStructBasicConfig`. Whoops (error pages) and Clockwork (debugger) are only activated when `env` is `local`.
 
 ### 2. Create index.php file
 
@@ -36,8 +42,27 @@ use Touch\Http\Response;
 
 $app = Application::create(new Kernel());
 
-$app->route()->get("/", fn() => Response::html("Hello world!!!"));
+$app->route()->get("/", fn() => Response::json(["message" => "Hello world!!!"]));
 $app->run();
+```
+
+### 3. Optional config keys
+
+See [config.example.yml](config.example.yml) for a full example.
+
+```yml
+views: "./views" # Twig templates directory (default: views, relative to the config.yml directory)
+databases:
+  default: mysql # optional: connection used by default (first one if omitted)
+  mysql:
+    driver: mysql
+    host: localhost
+    dbname: application
+    user: root
+    password:
+  local:
+    driver: sqlite
+    path: ./database.sqlite
 ```
 
 ## Integrated packages
@@ -55,14 +80,19 @@ Create your routing web applications
 ```php
 <?php
 // code ...
-$app->route()->get("/", fn () => Response::html("My index"));
-$app->router()->get("/login", [AuthController::class, "login"]);
+$app->route()->get("/", fn () => Response::json(["message" => "My index"]));
+$app->route()->post("/login", [AuthController::class, "login"]);
 // AuthController.php
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use Touch\Http\Response;
+
 class AuthController
 {
-    public function login(Request $request)
+    public function login(ServerRequestInterface $request): ResponseInterface
     {
         // code..
+        return Response::json(["token" => "..."]);
     }
 }
 ```
@@ -74,12 +104,12 @@ Routing always need a function return a variable that implements `Psr\Http\Messa
 ```php
 <?php
 // code ...
-// return html or text plain, $status is optional and 200 is default value
-$app->route("/html", fn () => Response::html("<h3>My first app</h3>", 200));
-
 // return json, $status is optional and 200 is default value
-$app->route("/api/v1/json", fn () => Response::json(["message" => "It's okay"], 200);
-// first argument can be a object
+// first argument can be an array or an object
+$app->route()->get("/api/v1/json", fn () => Response::json(["message" => "It's okay"], 200));
+
+// return html or text plain, $status is optional and 200 is default value
+$app->route()->get("/html", fn () => Response::html("<h3>My first app</h3>", 200));
 ```
 #### Grouping routes
 Routing can group routes ([see docs](https://route.thephpleague.com/5.x/routes/)), but you have `Touch\Http\Route` to group on class.
@@ -87,7 +117,7 @@ Routing can group routes ([see docs](https://route.thephpleague.com/5.x/routes/)
 ```php
 <?php
 // index file
-$app->group('/admin', new AdminRoutes);
+$app->route()->group('/admin', new AdminRoutes);
 // AdminRoutes.php
 use League\Route\RouteGroup;
 use Touch\Http\Response;
@@ -104,6 +134,74 @@ class AdminRoutes extends Route
 // routes created
 // GET /admin/users -> create method of UserController class
 // GET /admin/list-users -> anonymous closure
+```
+
+### Middleware
+Touch accepts [PSR-15](https://www.php-fig.org/psr/psr-15/) middleware (`Psr\Http\Server\MiddlewareInterface`).
+Globally and in the third parameter of `group()` you can pass an instance or a class name. On routes and chained groups
+you pass an instance, or use `lazyMiddleware()` for a class name. Class names are resolved with the container when the
+request is dispatched, but they are validated when registered: a class that does not exist or does not implement
+`MiddlewareInterface` throws `InvalidArgumentException` immediately (container aliases are not accepted).
+
+```php
+<?php
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Server\MiddlewareInterface;
+use Psr\Http\Server\RequestHandlerInterface;
+use Touch\Http\Response;
+
+class AuthMiddleware implements MiddlewareInterface
+{
+    public function process(
+        ServerRequestInterface $request,
+        RequestHandlerInterface $handler,
+    ): ResponseInterface {
+        if (count($request->getHeader('Authorization')) === 0) {
+            return Response::json(['message' => 'Unauthorized'], 401);
+        }
+        return $handler->handle($request);
+    }
+}
+
+// ApiKeyMiddleware is defined the same way, checking the X-API-KEY header instead
+```
+
+```php
+<?php
+use League\Route\RouteGroup;
+
+// Global: applies to every route; accepts a class name, an instance or an array of both (applied in order)
+$app->route()->middleware(AuthMiddleware::class);
+
+// Per route: chained on the route, use an instance or lazyMiddleware() for a class name
+// (resolved with the container). middleware() on a route only accepts instances.
+$app->route()
+    ->get('/api/hello', fn() => Response::json(['message' => 'hello']))
+    ->lazyMiddleware(AuthMiddleware::class);
+
+// Per group: chained on the group (same rule: instance, lazyMiddleware or lazyMiddlewares)...
+$app->route()
+    ->group('/api/v1', fn(RouteGroup $group) => $group->get('/hello', fn() => Response::json([])))
+    ->lazyMiddleware(AuthMiddleware::class);
+
+// ...or as the third parameter of group(): a class name, an instance or an array mixing both
+$app->route()->group('/api/v2', new AdminRoutes, AuthMiddleware::class);
+$app->route()->group('/api/v3', new AdminRoutes, [AuthMiddleware::class, new ApiKeyMiddleware()]);
+```
+
+### Templates with Twig
+Twig is optional. Templates live in the directory set by the `views` config key (default `views`, relative to the
+directory of `config.yml`). `Touch\Http\EngineTemplate` renders `views/users/index.twig` from `users.index`
+and returns a ready `Response`:
+
+```php
+<?php
+use Touch\Http\EngineTemplate;
+
+$app->route()->get('/users', fn() => $app->getContainer()
+    ->get(EngineTemplate::class)
+    ->render('users.index', ['title' => 'Users']));
 ```
 
 [phpdi-doc]: https://php-di.org

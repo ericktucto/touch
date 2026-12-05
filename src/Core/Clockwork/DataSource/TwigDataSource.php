@@ -12,34 +12,35 @@ use Twig\Profiler\Profile;
 // Data source for Twig, provides rendered views
 class TwigDataSource extends DataSource
 {
-  // Twig environment instance
+    // Twig environment instance
     protected $twig;
 
-  // Twig profile instance
+    // Twig profile instance
     protected $profile;
 
-  // Create a new data source, takes Twig instance as an argument
+    // Create a new data source, takes Twig instance as an argument
     public function __construct(Environment $twig)
     {
         $this->twig = $twig;
     }
 
-  // Register the Twig profiler extension
+    // Register the Twig profiler extension
     public function listenToEvents()
     {
         $this->twig->addExtension(
-            new ProfilerExtension(($this->profile = new Profile()))
+            new ProfilerExtension(($this->profile = new Profile())),
         );
     }
 
-  // Adds rendered views to the request
+    // Adds rendered views to the request
+    #[\Override]
     public function resolve(Request $request)
     {
         $timeline = (new ProfilerClockworkDumper())->dump($this->profile);
 
         $request->viewsData = array_merge(
             $request->viewsData,
-            $timeline->finalize()
+            $timeline->finalize(),
         );
 
         return $request;

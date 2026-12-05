@@ -2,7 +2,8 @@
 <ruleset name="Erick Tucto">
     <description>Security reviews with PHPCS.</description>
 
-    <file>.</file>
+    <file>src</file>
+    <file>tests</file>
 
     <!-- Exclude the Composer Vendor directory. -->
     <exclude-pattern>/vendor/*</exclude-pattern>
@@ -13,7 +14,25 @@
     <!-- Just check php files -->
     <arg name="extensions" value="php"/>
 
-    <rule ref="PSR12"/>
-    <rule ref="VariableAnalysis"/>
+    <rule ref="PSR12">
+        <!-- php-cs-fixer (PER-CS) is the source of truth for formatting. PER-CS puts empty bodies on the same
+             line (`{}`) and these PSR-12 sniffs reject that. -->
+        <exclude name="Squiz.WhiteSpace.ScopeClosingBrace.ContentBefore"/>
+        <exclude name="Squiz.Functions.MultiLineFunctionDeclaration.BraceOnSameLine"/>
+        <exclude name="PSR2.Classes.ClassDeclaration.OpenBraceNewLine"/>
+    </rule>
+
+    <!-- Tests use snake_case method names by project convention. -->
+    <rule ref="PSR1.Methods.CamelCapsMethodName.NotCamelCaps">
+        <exclude-pattern>tests/*</exclude-pattern>
+    </rule>
+
+    <!-- Referenced by path because the phpcs standards installer plugin is not installed. -->
+    <rule ref="./vendor/sirbrillig/phpcs-variable-analysis/VariableAnalysis">
+        <!-- Overrides and callbacks must keep a fixed signature even if a parameter is not used. -->
+        <properties>
+            <property name="allowUnusedFunctionParameters" value="true"/>
+        </properties>
+    </rule>
 </ruleset>
 

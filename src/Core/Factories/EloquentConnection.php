@@ -62,7 +62,9 @@ class EloquentConnection
                 "sqlite" => static::buildSqliteConnection(
                     $configDb,
                 ),
-                default => throw new InvalidArgumentException("Driver {$driver} not supported in '{$connName}' connection."),
+                default => throw new InvalidArgumentException(
+                    "Driver {$driver} not supported in '{$connName}' connection.",
+                ),
             };
 
             $conn->setEventDispatcher($dispatcher);

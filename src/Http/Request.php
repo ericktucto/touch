@@ -22,13 +22,13 @@ class Request extends ServerRequest implements ServerRequestInterface
     public function body(?string $input = null, $default = null)
     {
         $body = $this->getBody();
-        $data = json_decode($body->read($body->getSize()));
+        $data = json_decode((string) $body);
 
         if (is_null($input)) {
             return is_null($data) ? new stdClass() : $data;
         }
 
-        if (is_null($data) || !property_exists($data, $input)) {
+        if (!is_object($data) || !property_exists($data, $input)) {
             return $default;
         }
 

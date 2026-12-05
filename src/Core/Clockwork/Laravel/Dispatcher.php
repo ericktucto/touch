@@ -15,6 +15,7 @@ class Dispatcher implements IDispatcher
         $this->dispatcher = new EventDispatcher();
     }
 
+    #[\Override]
     public function dispatch($event, $payload = [], $halt = false)
     {
         if ($this->hasListeners($event)) {
@@ -28,24 +29,25 @@ class Dispatcher implements IDispatcher
         }
     }
 
+    #[\Override]
     public function until($event, $payload = [])
     {
         return $this->dispatch($event, $payload, true);
     }
 
+    #[\Override]
     public function flush($event): void
     {
         $this->dispatch($event . "_pushed");
     }
 
-    public function forget($event): void
-    {
-    }
+    #[\Override]
+    public function forget($event): void {}
 
-    public function forgetPushed(): void
-    {
-    }
+    #[\Override]
+    public function forgetPushed(): void {}
 
+    #[\Override]
     public function hasListeners($eventName): bool
     {
         if (is_string($eventName)) {
@@ -54,6 +56,7 @@ class Dispatcher implements IDispatcher
         return $eventName instanceof QueryExecuted;
     }
 
+    #[\Override]
     public function listen($events, $listener = null): void
     {
         $events = is_string($events) ? [$events] : $events;
@@ -64,12 +67,12 @@ class Dispatcher implements IDispatcher
         }
     }
 
+    #[\Override]
     public function push($event, $payload = []): void
     {
         $this->listen($event . "_pushed", fn() => $this->dispatch($event, $payload));
     }
 
-    public function subscribe($subscriber): void
-    {
-    }
+    #[\Override]
+    public function subscribe($subscriber): void {}
 }

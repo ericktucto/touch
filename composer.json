@@ -14,8 +14,17 @@
   ],
   "license": "MIT",
   "scripts": {
-    "lint:php": "vendor/bin/phpcs --standard=PSR12 src/",
-    "fix:php": "vendor/bin/phpcbf --standard=PSR12 src/"
+    "test": "phpunit",
+    "lint:php": "phpcs --standard=phpcs.xml",
+    "fix:php": "php-cs-fixer fix",
+    "cs:check": "php-cs-fixer fix --dry-run --diff",
+    "analyse": "psalm --no-cache",
+    "check": [
+      "@test",
+      "@lint:php",
+      "@cs:check",
+      "@analyse"
+    ]
   },
   "autoload": {
     "psr-4": {

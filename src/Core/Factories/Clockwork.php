@@ -28,7 +28,9 @@ class Clockwork
             ->get(
                 "/__clockwork/app[/{file:.*}]",
                 // @todo: return web
-                fn(ServerRequestInterface $request): mixed => $clockwork->usePsrMessage($request, Response::html(''))->returnWeb(),
+                fn(ServerRequestInterface $request): mixed => $clockwork
+                    ->usePsrMessage($request, Response::html(''))
+                    ->returnWeb(),
             );
         $container
         ->get(Router::class)
