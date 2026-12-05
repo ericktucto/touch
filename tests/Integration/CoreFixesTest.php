@@ -3,13 +3,17 @@
 namespace Touch\Tests\Integration;
 
 use DI\ContainerBuilder;
+use GuzzleHttp\Psr7\Response as PsrResponse;
 use GuzzleHttp\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Container\ContainerInterface;
 use Psr\Http\Message\ResponseFactoryInterface;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
 use stdClass;
 use Touch\Application;
 use Touch\Core\Contracts\AbstractServiceProvider;
+use Touch\Core\Contracts\TerminableProvider;
 use Touch\Core\Factories\ServerRequest as ServerRequestFactory;
 use Touch\Core\Factories\TouchStrategy as TouchStrategyFactory;
 use Touch\Core\Kernel;
@@ -91,6 +95,19 @@ class CoreFixesTest extends TestCase
     }
 
     #[Test]
+    public function missing_directory_looks_for_config_yml_inside(): void
+    {
+        $kernel = new Kernel('./tests/Integration/Fixtures/nope');
+        $kernel->build();
+        try {
+            $kernel->getContainer()->get('config');
+            $this->fail('Expected NotExistsConfig');
+        } catch (NotExistsConfig $e) {
+            $this->assertStringContainsString('./tests/Integration/Fixtures/nope/config.yml', $e->getMessage());
+        }
+    }
+
+    #[Test]
     public function providers_receive_builder_and_container(): void
     {
         $provider = new class extends AbstractServiceProvider {
@@ -107,17 +124,112 @@ class CoreFixesTest extends TestCase
                 $this->booted = $container;
             }
         };
-        $kernel = new class ('./tests/Integration/Fixtures/config.yml', $provider) extends Kernel {
-            public function __construct(string $path, object $provider)
-            {
-                parent::__construct($path);
-                $this->providers[] = $provider;
-            }
-        };
+        $kernel = (new Kernel('./tests/Integration/Fixtures/config.yml'))->addProvider($provider);
         $kernel->build();
 
         $this->assertSame($kernel->getBuilder(), $provider->registered);
         $this->assertSame($kernel->getContainer(), $provider->booted);
+    }
+
+    #[Test]
+    public function add_provider_keeps_order_and_is_chainable(): void
+    {
+        $log = new \ArrayObject();
+        $make = fn(string $name) => new class ($name, $log) extends AbstractServiceProvider {
+            public function __construct(private string $name, private \ArrayObject $log) {}
+
+            public function register(ContainerBuilder $builder): void
+            {
+                $this->log[] = "register:{$this->name}";
+            }
+
+            public function boot(ContainerInterface $container): void
+            {
+                $this->log[] = "boot:{$this->name}";
+            }
+        };
+        $kernel = new Kernel('./tests/Integration/Fixtures/config.yml');
+        $result = $kernel->addProvider($make('a'), $make('b'))->addProvider($make('c'));
+        $this->assertSame($kernel, $result);
+        $this->assertCount(3, $kernel->getProviders());
+
+        $kernel->build();
+
+        $this->assertSame(
+            ['register:a', 'register:b', 'register:c', 'boot:a', 'boot:b', 'boot:c'],
+            $log->getArrayCopy(),
+        );
+    }
+
+    #[Test]
+    public function add_provider_after_build_throws(): void
+    {
+        $kernel = new Kernel('./tests/Integration/Fixtures/config.yml');
+        $kernel->build();
+
+        $this->expectException(\LogicException::class);
+        $kernel->addProvider(new class extends AbstractServiceProvider {});
+    }
+
+    #[Test]
+    public function add_provider_during_build_throws(): void
+    {
+        $kernel = new Kernel('./tests/Integration/Fixtures/config.yml');
+        $kernel->addProvider(new class ($kernel) extends AbstractServiceProvider {
+            public function __construct(private Kernel $kernel) {}
+
+            public function register(ContainerBuilder $builder): void
+            {
+                $this->kernel->addProvider(new class extends AbstractServiceProvider {});
+            }
+        });
+
+        $this->expectException(\LogicException::class);
+        $kernel->build();
+    }
+
+    #[Test]
+    public function handle_does_not_call_terminate(): void
+    {
+        $terminable = new class extends AbstractServiceProvider implements TerminableProvider {
+            public int $calls = 0;
+
+            public function terminate(ServerRequestInterface $request, ResponseInterface $response): void
+            {
+                $this->calls++;
+            }
+        };
+        $app = Application::create(
+            (new Kernel('./tests/Integration/Fixtures/config.yml'))->addProvider($terminable),
+        );
+
+        $app->handle(new ServerRequest('GET', '/not-found'));
+
+        $this->assertSame(0, $terminable->calls);
+    }
+
+    #[Test]
+    public function application_terminate_calls_only_terminable_providers(): void
+    {
+        $terminable = new class extends AbstractServiceProvider implements TerminableProvider {
+            public array $calls = [];
+
+            public function terminate(ServerRequestInterface $request, ResponseInterface $response): void
+            {
+                $this->calls[] = [$request, $response];
+            }
+        };
+        $kernel = (new Kernel('./tests/Integration/Fixtures/config.yml'))
+            ->addProvider(new class extends AbstractServiceProvider {}, $terminable);
+        $app = Application::create($kernel);
+        $request = new ServerRequest('GET', '/');
+        $response = new PsrResponse();
+
+        $app->terminate($request, $response);
+
+        $this->assertCount(1, $terminable->calls);
+        $this->assertSame($request, $terminable->calls[0][0]);
+        $this->assertSame($response, $terminable->calls[0][1]);
     }
 
     #[Test]

@@ -20,13 +20,14 @@ class Kernel
     /** @var ServiceProvider[] */
     protected array $providers = [];
 
-    public function __construct(?string $projectPath = null)
-    {
-        $trace = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 1);
-        $filePath = $trace[0]['file'] ?? throw new Exception('Invalid file path');
+    /** True once build() starts: providers can no longer be added. */
+    protected bool $building = false;
 
-        $this->projectPath = $this->makePath($projectPath ?? dirname(dirname($filePath)));
-        $this->nameConfig = $projectPath === null || is_dir($projectPath) ? "config.yml" : basename($projectPath);
+    public function __construct(string $projectPath)
+    {
+        $this->projectPath = $this->makePath($projectPath);
+        // makePath() keeps a directory as is and strips the file name of a config file
+        $this->nameConfig = $this->projectPath === $projectPath ? "config.yml" : basename($projectPath);
 
         $builder = new ContainerBuilder();
         $builder->addDefinitions(__DIR__ . "/../config.php");
@@ -69,8 +70,31 @@ class Kernel
         return $this->builder;
     }
 
+    /**
+     * Adds service providers; register() and boot() run in the order they were added.
+     *
+     * @throws \LogicException if the kernel is being built or already built
+     */
+    public function addProvider(ServiceProvider ...$providers): static
+    {
+        if ($this->building) {
+            throw new \LogicException("Cannot add providers once the kernel has started building");
+        }
+        foreach ($providers as $provider) {
+            $this->providers[] = $provider;
+        }
+        return $this;
+    }
+
+    /** @return list<ServiceProvider> */
+    public function getProviders(): array
+    {
+        return array_values($this->providers);
+    }
+
     public function build(): void
     {
+        $this->building = true;
         foreach ($this->providers as $provider) {
             $provider->register($this->builder);
         }

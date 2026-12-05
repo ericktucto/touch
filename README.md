@@ -9,6 +9,7 @@ Microframework PHP, create to web applications with Touch
     - [2. Create index.php file](#2-create-indexphp-file)
     - [3. Optional config keys](#3-optional-config-keys)
   - [Integrated Packages](#integrated-packages)
+  - [Service providers](#service-providers)
   - [Ecosystem](#ecosystem)
     - [Routing](#routing)
     - [Middleware](#middleware)
@@ -40,11 +41,13 @@ use Touch\Application;
 use Touch\Core\Kernel;
 use Touch\Http\Response;
 
-$app = Application::create(new Kernel());
+$app = Application::create(new Kernel(dirname(__DIR__)));
 
 $app->route()->get("/", fn() => Response::json(["message" => "Hello world!!!"]));
 $app->run();
 ```
+
+The `Kernel` argument is the directory that contains `config.yml` (or the path of the config file itself).
 
 ### 3. Optional config keys
 
@@ -72,6 +75,42 @@ databases:
   4. [Twig][twig-doc] (engine template of Symfony)
   5. [Clockwork][clockwork-doc] (debugger console)
   6. [Valitron][valitron-doc] (validation data request)
+
+## Service providers
+A service provider hooks into the kernel lifecycle. Extend `Touch\Core\Contracts\AbstractServiceProvider` and
+override what you need: `register()` receives the `ContainerBuilder` (add definitions; the container does not exist
+yet) and `boot()` receives the built container.
+
+```php
+<?php
+use DI\ContainerBuilder;
+use Psr\Container\ContainerInterface;
+use Touch\Application;
+use Touch\Core\Contracts\AbstractServiceProvider;
+use Touch\Core\Kernel;
+
+class MyProvider extends AbstractServiceProvider
+{
+    public function register(ContainerBuilder $builder): void
+    {
+        $builder->addDefinitions(['app.name' => 'My app']);
+    }
+
+    public function boot(ContainerInterface $container): void
+    {
+        // container ready: global side effects go here
+    }
+}
+
+$kernel = new Kernel(dirname(__DIR__));
+$kernel->addProvider(new MyProvider());
+$app = Application::create($kernel);
+```
+
+Providers must be added before `Application::create()`; `register()` and `boot()` run in the order they were added.
+A provider that implements `Touch\Core\Contracts\TerminableProvider` also gets `terminate($request, $response)`,
+called after the response has been emitted. Touch does not close the connection first, so slow work there still
+delays the end of the request.
 
 ## Ecosystem
 ### Routing

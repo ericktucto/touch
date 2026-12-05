@@ -8,6 +8,7 @@ use Lune\Http\Emitter\ResponseEmitter as Emitter;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Touch\Core\Clockwork\DataSource\ApplicationDataSource;
+use Touch\Core\Contracts\TerminableProvider;
 use Touch\Core\Kernel;
 use Touch\Http\Router;
 
@@ -85,12 +86,22 @@ class Application
         return $this->router->handle($request);
     }
 
+    public function terminate(ServerRequestInterface $request, ResponseInterface $response): void
+    {
+        foreach ($this->kernel->getProviders() as $provider) {
+            if ($provider instanceof TerminableProvider) {
+                $provider->terminate($request, $response);
+            }
+        }
+    }
+
     public function run()
     {
         // send response
         // TODO: METHOD_NOT_ALLOWED
         $response = $this->router->handle($this->server);
         (new Emitter())->emit($response);
+        $this->terminate($this->server, $response);
 
         // using clockwork
         if ($this->isLocal()) {

@@ -22,7 +22,7 @@ Sirve a tres propósitos a la vez, y cada decisión debe respetar los tres:
 
 ## Ahora
 
-Fase 2: núcleo mínimo con plugins (sección siguiente).
+Fase 2, paso 2: `WhoopsProvider`.
 
 ## Fase 2: núcleo mínimo con plugins
 
@@ -31,19 +31,39 @@ Fase 2: núcleo mínimo con plugins (sección siguiente).
 **Terminado cuando:** una API JSON funcione sin Eloquent, Twig ni Clockwork instalados; cada plugin se active con su
 provider y tenga sus propios tests; y la CI siga en verde.
 
-- [ ] API para registrar providers en el `Kernel` (por código y/o desde `config.yml`).
-- [ ] Decidir si los plugins viven en este repo o en paquetes Composer separados.
-- [ ] Mover Eloquent, Twig, Clockwork y Whoops a providers.
-- [ ] Puente Eloquent ↔ Clockwork: `Dispatcher` le pasa un array a `EloquentEvent`, que espera un `Model`. Arreglarlo
-      y testear Eloquent y Twig dentro de sus plugins.
-- [ ] `TouchStrategy` fuerza JSON en todas las respuestas, incluidos los errores. Que el plugin HTML aporte su propia
-      estrategia.
-- [ ] `Kernel` adivina la ruta del proyecto con `debug_backtrace`. Preferir una ruta explícita.
+### Decisiones
+
+1. **Providers solo por código**: `$kernel->addProvider(new TwigProvider(), ...)`, en orden, y error si se llama
+   después de construir el contenedor. No desde `config.yml`: la config es un servicio del contenedor y se lee
+   después de construirlo, mientras que `register()` corre antes; además, una clase en YAML queda fuera de psalm y
+   del IDE. Se puede añadir más adelante sin romper nada.
+2. **Plugins en este repo**, en `src/Plugin/<Nombre>/` (`Touch\Plugin\...`). Sus paquetes van a `suggest` y
+   `require-dev`; `conflict` acota las versiones soportadas, y cada provider falla con un mensaje claro si falta su
+   paquete. El núcleo nunca importa `Touch\Plugin\*`, para poder separarlos en paquetes cuando la API se congele.
+3. **Clockwork depende de los demás, no al revés.** Twig y Eloquent no conocen Clockwork; `ClockworkProvider`, en
+   `boot()`, se engancha a lo que haya en el contenedor. Lo que ocurre tras emitir la respuesta va en la interfaz
+   opcional `TerminableProvider`. Whoops y Clockwork siguen activándose solo en `env: local`.
+
+### Pasos
+
+Cada paso es un commit con `composer check` en verde. Compatibilidad: quien use Twig o Eloquent tendrá que instalarlos
+y registrar su provider; el README tendrá una sección "Actualizar desde v1.0.3-alpha". Versión: `v1.0.4-alpha`.
+
+- [x] 1. `Kernel::addProvider()`, interfaz `TerminableProvider` y ruta del proyecto obligatoria en `Kernel` (antes la
+      adivinaba con `debug_backtrace`). Tests.
+- [ ] 2. `WhoopsProvider`: el más pequeño, valida el patrón.
+- [ ] 3. `TwigProvider`; `EngineTemplate` se muda al plugin.
+- [ ] 4. `EloquentProvider`, que además llama a `Model::setConnectionResolver` (hoy los modelos no reciben conexión).
+- [ ] 5. `ClockworkProvider` con sus enganches a Twig, Eloquent y la aplicación (`league/event` se va con él).
+      Arreglar el puente: `Dispatcher` le pasa un array a `EloquentEvent`, que espera un `Model`.
+- [ ] 6. `composer.json` (`suggest`, `require-dev`, `conflict`; quitar `nyholm/psr7`, que no se usa, y pasar
+      `symfony/var-dumper` a `suggest`), job de CI que desinstala los plugins y corre los tests del núcleo, y README.
 
 ## Fase 3: features para APIs reales
 
 - [ ] Validación integrada (sobre Valitron / `ValidRequest`) que responda 422 en JSON.
-- [ ] Manejo de errores: JSON por defecto y HTML mediante plugin.
+- [ ] Manejo de errores: JSON por defecto y HTML mediante plugin. Incluye que `TouchStrategy` fuerza JSON en las
+      respuestas que genera el router (404, 405, excepciones): el plugin HTML aportará su propia estrategia.
 - [ ] 405 Method Not Allowed: verificar cómo se comporta hoy (hay un TODO en `Application::run()`) y la cabecera `Allow`.
 - [ ] Bodies `application/x-www-form-urlencoded` y `multipart/form-data` en `Request`.
 - [ ] Middleware registrado por alias del contenedor (hoy solo se aceptan nombres de clase).
@@ -59,7 +79,6 @@ provider y tenga sus propios tests; y la CI siga en verde.
 - [ ] Pasar `illuminate/database` de la 10 (ya sin parches de seguridad) a una versión con soporte. Encaja con el
       plugin de Eloquent de la Fase 2.
 - [ ] Pasar `symfony/yaml` y `symfony/var-dumper` de la 6 a la 7.
-- [ ] Quedarse con una sola implementación PSR-7: `nyholm/psr7` está declarado y no se usa.
 - [ ] Pasar `psr/http-message` a ^2.
 
 ## Decisiones pendientes
