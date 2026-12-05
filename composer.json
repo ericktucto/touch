@@ -13,7 +13,11 @@
     "api"
   ],
   "license": "MIT",
+  "config": {
+    "process-timeout": 0
+  },
   "scripts": {
+    "release": "scripts/release.sh",
     "test": "phpunit",
     "lint:php": "phpcs --standard=phpcs.xml",
     "fix:php": "php-cs-fixer fix",

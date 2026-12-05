@@ -1,0 +1,15 @@
+/tests                  export-ignore
+/scripts                export-ignore
+/.github                export-ignore
+/.claude                export-ignore
+/CLAUDE.md              export-ignore
+/TODO.md                export-ignore
+/phpcs.xml              export-ignore
+/psalm.xml              export-ignore
+/phpunit.xml            export-ignore
+/.php-cs-fixer.dist.php export-ignore
+/.phpactor.json         export-ignore
+/.editorconfig          export-ignore
+/package.json           export-ignore
+/package-lock.json      export-ignore
+/config.example.yml     export-ignore
