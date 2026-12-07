@@ -16,69 +16,13 @@ Sirve a tres propósitos a la vez, y cada decisión debe respetar los tres:
 | Hito | Objetivo | Estado |
 |---|---|---|
 | Fase 1 · `v1.0.3-alpha` | Núcleo estable para APIs JSON, con una CI que lo garantiza | Publicado |
-| Fase 2 · `v1.0.4-alpha` | Núcleo mínimo: Eloquent, Twig, Clockwork y Whoops como plugins | Lista, sin publicar |
-| Fase 3 | Features para APIs reales: validación, errores, 405, bodies de formulario | Pendiente |
+| Fase 2 · `v1.0.4-alpha` | Núcleo mínimo: Eloquent, Twig, Clockwork y Whoops como plugins | Publicado |
+| Fase 3 | Features para APIs reales: validación, errores, 405, bodies de formulario | En curso |
 | Primera estable | API pública congelada y documentada, tras las fases 2 y 3 | Pendiente |
 
 ## Ahora
 
-Publicar `v1.0.4-alpha` (solo con confirmación) y empezar la Fase 3.
-
-## Fase 2: núcleo mínimo con plugins
-
-**Objetivo:** que el núcleo quede con contenedor, config y router, y que lo demás se active registrando un provider.
-
-**Terminado cuando:** una API JSON funcione sin Eloquent, Twig ni Clockwork instalados; cada plugin se active con su
-provider y tenga sus propios tests; y la CI siga en verde.
-
-### Decisiones
-
-1. **Providers solo por código**: `$kernel->addProvider(new TwigProvider(), ...)`, en orden, y error si se llama
-   después de construir el contenedor. No desde `config.yml`: la config es un servicio del contenedor y se lee
-   después de construirlo, mientras que `register()` corre antes; además, una clase en YAML queda fuera de psalm y
-   del IDE. Se puede añadir más adelante sin romper nada.
-2. **Plugins en este repo**, en `src/Plugin/<Nombre>/` (`Touch\Plugin\...`). Sus paquetes van a `suggest` y
-   `require-dev`; `conflict` acota las versiones soportadas, y cada provider falla con un mensaje claro si falta su
-   paquete (`AbstractServiceProvider::requirePackage()`). Los plugins de desarrollo (Whoops, Clockwork) solo lo
-   comprueban en `boot()` y con `debug` activo, porque su paquete suele ir en `require-dev` y falta en producción.
-   El núcleo nunca importa `Touch\Plugin\*`, para poder separarlos en paquetes cuando la API se congele.
-3. **Clockwork depende de los demás, no al revés.** Twig y Eloquent no conocen Clockwork; `ClockworkProvider`, en
-   `boot()`, se engancha a lo que haya en el contenedor. Lo que debe ver todas las peticiones (también 404, 405 y
-   500) envuelve el router con `Router::wrap()`; lo que ocurre tras emitir la respuesta va en la interfaz opcional
-   `TerminableProvider`.
-4. **Entorno y debug son ajustes distintos**, como en Laravel (`APP_ENV` / `APP_DEBUG`) y Symfony (`kernel.debug`).
-   `env` elige configuración; `debug` (en `config.yml`, por defecto `true` solo con `env: local`) decide el detalle
-   de los errores y si se activan las herramientas de desarrollo. Los errores JSON detallados son del núcleo; Whoops
-   y Clockwork son plugins que se registran siempre y se activan solos con `debug`, como Clockwork en Laravel.
-   `testing` no activa `debug` por defecto: puede ser un servidor de QA accesible desde fuera.
-
-### Pasos
-
-Cada paso es un commit con `composer check` en verde. Compatibilidad: quien use Twig o Eloquent tendrá que instalarlos
-y registrar su provider; el README tendrá una sección "Actualizar desde v1.0.3-alpha". Versión: `v1.0.4-alpha`.
-
-- [x] 1. `Kernel::addProvider()`, interfaz `TerminableProvider` y ruta del proyecto obligatoria en `Kernel` (antes la
-      adivinaba con `debug_backtrace`). Tests.
-- [x] 2. `WhoopsProvider`: el más pequeño, valida el patrón.
-- [x] 2b. Clave `debug` en la config y manejador de errores JSON en `TouchStrategy`: con `debug`, clase, mensaje,
-      archivo, línea y traza; sin él, un 500 genérico (hoy `JsonStrategy` filtra el mensaje de la excepción, también
-      en producción, en el cuerpo y en la línea de estado). `WhoopsProvider` pasa a activarse con `debug`.
-- [x] 3. `TwigProvider`; `EngineTemplate` se muda al plugin (`Touch\Plugin\Twig`) y Twig se pide al contenedor como
-      `Twig\Environment::class` (ya no existe la clave `"twig"`).
-- [x] 4. `EloquentProvider`, que además llama a `Model::setConnectionResolver` (antes los modelos no recibían
-      conexión). Usa Capsule (`Illuminate\Database\Capsule\Manager`): mysql, pgsql, sqlite y sqlsrv con sus opciones;
-      acepta las claves de Touch (`dbname`, `user`, `path`) y las de Laravel; sqlite relativa al proyecto.
-- [x] 5. `ClockworkProvider`, que se activa con `debug` en vez de con `env: local`. Nuevo `Router::wrap()` en el
-      núcleo: middleware que envuelve todo el router, así Clockwork añade sus cabeceras a la respuesta PSR antes de
-      emitirla (antes usaba `header()` tras emitir y sin buffer de salida no llegaban) y registra también 404, 405 y
-      500. Web en `/clockwork` servida desde `vendor` (antes `/__clockwork/app`, copiada al proyecto). Vistas de Twig
-      y consultas de Eloquent si sus providers están registrados; las consultas usan `illuminate/events` en vez del
-      puente casero a `league/event`, que se borró. Clockwork no activa los eventos de modelo.
-- [x] 6. `composer.json`: los paquetes de los plugins pasan a `require-dev` y `suggest`, con `conflict` para las
-      versiones probadas; fuera `nyholm/psr7`, `league/event` y `symfony/var-dumper` (este último a `suggest`). Los
-      tests se dividen en las suites `core` y `plugins`, y un job de CI quita los paquetes de los plugins y corre la
-      suite `core`. `requirePackage()` sugiere `--dev` para Whoops y Clockwork. README con la sección "Upgrading from
-      v1.0.3-alpha" y descripciones de `.claude/agents/*.md` al día.
+Fase 3: features para APIs reales (sección siguiente).
 
 ## Fase 3: features para APIs reales
 
@@ -130,3 +74,61 @@ y registrar su provider; el README tendrá una sección "Actualizar desde v1.0.3
   (GitHub Release y respaldo para Packagist), skill `/release` de Claude Code y `.gitattributes` para que el
   paquete instalado no incluya tests ni configuración de desarrollo.
 - Publicada en Packagist como `v1.0.3-alpha`.
+
+### Fase 2 · `v1.0.4-alpha`: núcleo mínimo con plugins
+
+**Objetivo:** que el núcleo quede con contenedor, config y router, y que lo demás se active registrando un provider.
+
+**Terminado cuando:** una API JSON funcione sin Eloquent, Twig ni Clockwork instalados; cada plugin se active con su
+provider y tenga sus propios tests; y la CI siga en verde.
+
+#### Decisiones
+
+1. **Providers solo por código**: `$kernel->addProvider(new TwigProvider(), ...)`, en orden, y error si se llama
+   después de construir el contenedor. No desde `config.yml`: la config es un servicio del contenedor y se lee
+   después de construirlo, mientras que `register()` corre antes; además, una clase en YAML queda fuera de psalm y
+   del IDE. Se puede añadir más adelante sin romper nada.
+2. **Plugins en este repo**, en `src/Plugin/<Nombre>/` (`Touch\Plugin\...`). Sus paquetes van a `suggest` y
+   `require-dev`; `conflict` acota las versiones soportadas, y cada provider falla con un mensaje claro si falta su
+   paquete (`AbstractServiceProvider::requirePackage()`). Los plugins de desarrollo (Whoops, Clockwork) solo lo
+   comprueban en `boot()` y con `debug` activo, porque su paquete suele ir en `require-dev` y falta en producción.
+   El núcleo nunca importa `Touch\Plugin\*`, para poder separarlos en paquetes cuando la API se congele.
+3. **Clockwork depende de los demás, no al revés.** Twig y Eloquent no conocen Clockwork; `ClockworkProvider`, en
+   `boot()`, se engancha a lo que haya en el contenedor. Lo que debe ver todas las peticiones (también 404, 405 y
+   500) envuelve el router con `Router::wrap()`; lo que ocurre tras emitir la respuesta va en la interfaz opcional
+   `TerminableProvider`.
+4. **Entorno y debug son ajustes distintos**, como en Laravel (`APP_ENV` / `APP_DEBUG`) y Symfony (`kernel.debug`).
+   `env` elige configuración; `debug` (en `config.yml`, por defecto `true` solo con `env: local`) decide el detalle
+   de los errores y si se activan las herramientas de desarrollo. Los errores JSON detallados son del núcleo; Whoops
+   y Clockwork son plugins que se registran siempre y se activan solos con `debug`, como Clockwork en Laravel.
+   `testing` no activa `debug` por defecto: puede ser un servidor de QA accesible desde fuera.
+
+#### Pasos
+
+Cada paso es un commit con `composer check` en verde. Compatibilidad: quien use Twig o Eloquent tendrá que instalarlos
+y registrar su provider; el README tendrá una sección "Actualizar desde v1.0.3-alpha". Versión: `v1.0.4-alpha`.
+
+- [x] 1. `Kernel::addProvider()`, interfaz `TerminableProvider` y ruta del proyecto obligatoria en `Kernel` (antes la
+      adivinaba con `debug_backtrace`). Tests.
+- [x] 2. `WhoopsProvider`: el más pequeño, valida el patrón.
+- [x] 2b. Clave `debug` en la config y manejador de errores JSON en `TouchStrategy`: con `debug`, clase, mensaje,
+      archivo, línea y traza; sin él, un 500 genérico (hoy `JsonStrategy` filtra el mensaje de la excepción, también
+      en producción, en el cuerpo y en la línea de estado). `WhoopsProvider` pasa a activarse con `debug`.
+- [x] 3. `TwigProvider`; `EngineTemplate` se muda al plugin (`Touch\Plugin\Twig`) y Twig se pide al contenedor como
+      `Twig\Environment::class` (ya no existe la clave `"twig"`).
+- [x] 4. `EloquentProvider`, que además llama a `Model::setConnectionResolver` (antes los modelos no recibían
+      conexión). Usa Capsule (`Illuminate\Database\Capsule\Manager`): mysql, pgsql, sqlite y sqlsrv con sus opciones;
+      acepta las claves de Touch (`dbname`, `user`, `path`) y las de Laravel; sqlite relativa al proyecto.
+- [x] 5. `ClockworkProvider`, que se activa con `debug` en vez de con `env: local`. Nuevo `Router::wrap()` en el
+      núcleo: middleware que envuelve todo el router, así Clockwork añade sus cabeceras a la respuesta PSR antes de
+      emitirla (antes usaba `header()` tras emitir y sin buffer de salida no llegaban) y registra también 404, 405 y
+      500. Web en `/clockwork` servida desde `vendor` (antes `/__clockwork/app`, copiada al proyecto). Vistas de Twig
+      y consultas de Eloquent si sus providers están registrados; las consultas usan `illuminate/events` en vez del
+      puente casero a `league/event`, que se borró. Clockwork no activa los eventos de modelo.
+- [x] 6. `composer.json`: los paquetes de los plugins pasan a `require-dev` y `suggest`, con `conflict` para las
+      versiones probadas; fuera `nyholm/psr7`, `league/event` y `symfony/var-dumper` (este último a `suggest`). Los
+      tests se dividen en las suites `core` y `plugins`, y un job de CI quita los paquetes de los plugins y corre la
+      suite `core`. `requirePackage()` sugiere `--dev` para Whoops y Clockwork. README con la sección "Upgrading from
+      v1.0.3-alpha" y descripciones de `.claude/agents/*.md` al día.
+
+Publicada en Packagist como `v1.0.4-alpha`.
