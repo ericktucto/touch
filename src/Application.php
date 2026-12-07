@@ -47,9 +47,6 @@ class Application
         if (!$this->isLocal()) {
             return;
         }
-        if ($this->getContainer()->has('whoops')) {
-            $this->getContainer()->get("whoops");
-        }
         /** @var Clockwork $clockwork */
         $clockwork = $this->getContainer()->get(Clockwork::class);
         $this->clockwork = $clockwork;

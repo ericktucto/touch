@@ -1,0 +1,39 @@
+<?php
+
+namespace Touch\Plugin\Whoops;
+
+use DI\ContainerBuilder;
+use Psr\Container\ContainerInterface;
+use Touch\Core\Contracts\AbstractServiceProvider;
+use Whoops\Handler\PrettyPageHandler;
+use Whoops\Run;
+
+use function DI\factory;
+
+/** @api */
+class WhoopsProvider extends AbstractServiceProvider
+{
+    #[\Override]
+    public function register(ContainerBuilder $builder): void
+    {
+        // Lazy definition: nothing from filp/whoops is loaded until boot() runs in local.
+        $builder->addDefinitions([
+            Run::class => factory(function (): Run {
+                $run = new Run();
+                $run->pushHandler(new PrettyPageHandler());
+                return $run;
+            }),
+        ]);
+    }
+
+    #[\Override]
+    public function boot(ContainerInterface $container): void
+    {
+        if ($container->get('config')->get('env') !== 'local') {
+            return;
+        }
+        // Checked here, not in register(): filp/whoops is usually a dev dependency, missing in production.
+        $this->requirePackage(Run::class, 'filp/whoops');
+        $container->get(Run::class)->register();
+    }
+}

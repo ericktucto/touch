@@ -10,6 +10,8 @@ Microframework PHP, create to web applications with Touch
     - [3. Optional config keys](#3-optional-config-keys)
   - [Integrated Packages](#integrated-packages)
   - [Service providers](#service-providers)
+  - [Plugins](#plugins)
+    - [Whoops](#whoops)
   - [Ecosystem](#ecosystem)
     - [Routing](#routing)
     - [Middleware](#middleware)
@@ -29,7 +31,8 @@ env: local # required: local, testing or production
 ```
 
 `env` is required and must be one of `local`, `testing` or `production`; any other value (or a missing key)
-throws `BadStructBasicConfig`. Whoops (error pages) and Clockwork (debugger) are only activated when `env` is `local`.
+throws `BadStructBasicConfig`. Clockwork (debugger) is only activated when `env` is `local`; Whoops (error pages)
+is an optional plugin, see [Plugins](#plugins).
 
 ### 2. Create index.php file
 
@@ -111,6 +114,29 @@ Providers must be added before `Application::create()`; `register()` and `boot()
 A provider that implements `Touch\Core\Contracts\TerminableProvider` also gets `terminate($request, $response)`,
 called after the response has been emitted. Touch does not close the connection first, so slow work there still
 delays the end of the request.
+
+## Plugins
+Plugins live in `Touch\Plugin\*` and are service providers. Their packages are optional: when a plugin needs a
+package that is not installed, its provider throws a `MissingPackageException` telling you what to install.
+
+### Whoops
+Error pages. Install the package (as a dev dependency is fine) and add the provider before `Application::create()`:
+
+```bash
+composer require --dev filp/whoops
+```
+
+```php
+use Touch\Plugin\Whoops\WhoopsProvider;
+
+$kernel = new Kernel(dirname(__DIR__));
+$kernel->addProvider(new WhoopsProvider());
+$app = Application::create($kernel);
+```
+
+It is only activated when `env` is `local`; in any other environment Whoops is never registered and the package is
+not needed, so a `composer install --no-dev` deploy keeps working with the provider in place. In `local`, the
+`Whoops\Run` instance is available in the container as `Whoops\Run::class`, so you can add your own handlers to it.
 
 ## Ecosystem
 ### Routing

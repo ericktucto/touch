@@ -22,7 +22,7 @@ Sirve a tres propósitos a la vez, y cada decisión debe respetar los tres:
 
 ## Ahora
 
-Fase 2, paso 2: `WhoopsProvider`.
+Fase 2, paso 3: `TwigProvider`.
 
 ## Fase 2: núcleo mínimo con plugins
 
@@ -39,7 +39,9 @@ provider y tenga sus propios tests; y la CI siga en verde.
    del IDE. Se puede añadir más adelante sin romper nada.
 2. **Plugins en este repo**, en `src/Plugin/<Nombre>/` (`Touch\Plugin\...`). Sus paquetes van a `suggest` y
    `require-dev`; `conflict` acota las versiones soportadas, y cada provider falla con un mensaje claro si falta su
-   paquete. El núcleo nunca importa `Touch\Plugin\*`, para poder separarlos en paquetes cuando la API se congele.
+   paquete (`AbstractServiceProvider::requirePackage()`). Los plugins de desarrollo (Whoops, Clockwork) solo lo
+   comprueban en `boot()` y en `local`, porque su paquete suele ir en `require-dev` y falta en producción. El núcleo
+   nunca importa `Touch\Plugin\*`, para poder separarlos en paquetes cuando la API se congele.
 3. **Clockwork depende de los demás, no al revés.** Twig y Eloquent no conocen Clockwork; `ClockworkProvider`, en
    `boot()`, se engancha a lo que haya en el contenedor. Lo que ocurre tras emitir la respuesta va en la interfaz
    opcional `TerminableProvider`. Whoops y Clockwork siguen activándose solo en `env: local`.
@@ -51,19 +53,25 @@ y registrar su provider; el README tendrá una sección "Actualizar desde v1.0.3
 
 - [x] 1. `Kernel::addProvider()`, interfaz `TerminableProvider` y ruta del proyecto obligatoria en `Kernel` (antes la
       adivinaba con `debug_backtrace`). Tests.
-- [ ] 2. `WhoopsProvider`: el más pequeño, valida el patrón.
+- [x] 2. `WhoopsProvider`: el más pequeño, valida el patrón.
 - [ ] 3. `TwigProvider`; `EngineTemplate` se muda al plugin.
 - [ ] 4. `EloquentProvider`, que además llama a `Model::setConnectionResolver` (hoy los modelos no reciben conexión).
 - [ ] 5. `ClockworkProvider` con sus enganches a Twig, Eloquent y la aplicación (`league/event` se va con él).
-      Arreglar el puente: `Dispatcher` le pasa un array a `EloquentEvent`, que espera un `Model`.
+      Arreglar el puente: `Dispatcher` le pasa un array a `EloquentEvent`, que espera un `Model`. Registrar
+      `EloquentDataSource`, que hoy no se usa (las consultas SQL no llegan a Clockwork). Las cabeceras `X-Clockwork-*`
+      se envían con `header()` después de emitir la respuesta, así que sin buffer de salida (`output_buffering=0`) no
+      llegan y la extensión no ve la petición: añadirlas a la respuesta PSR antes de emitirla (middleware global).
 - [ ] 6. `composer.json` (`suggest`, `require-dev`, `conflict`; quitar `nyholm/psr7`, que no se usa, y pasar
-      `symfony/var-dumper` a `suggest`), job de CI que desinstala los plugins y corre los tests del núcleo, y README.
+      `symfony/var-dumper` a `suggest`), job de CI que desinstala los plugins y corre los tests del núcleo, README
+      y las descripciones de `.claude/agents/*.md`, que aún presentan Twig, Eloquent, Clockwork y Whoops como núcleo.
 
 ## Fase 3: features para APIs reales
 
 - [ ] Validación integrada (sobre Valitron / `ValidRequest`) que responda 422 en JSON.
 - [ ] Manejo de errores: JSON por defecto y HTML mediante plugin. Incluye que `TouchStrategy` fuerza JSON en las
       respuestas que genera el router (404, 405, excepciones): el plugin HTML aportará su propia estrategia.
+      Ojo: `JsonStrategy` atrapa toda excepción lanzada dentro de una ruta y responde un 500 en JSON con el mensaje,
+      también en producción, así que Whoops solo ve los errores de fuera del router (arranque, emisión, `terminate`).
 - [ ] 405 Method Not Allowed: verificar cómo se comporta hoy (hay un TODO en `Application::run()`) y la cabecera `Allow`.
 - [ ] Bodies `application/x-www-form-urlencoded` y `multipart/form-data` en `Request`.
 - [ ] Middleware registrado por alias del contenedor (hoy solo se aceptan nombres de clase).
