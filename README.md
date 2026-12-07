@@ -367,6 +367,15 @@ class AuthController
     }
 }
 ```
+A path that exists but not for the request's method answers `405` with an `Allow` header that lists its methods.
+`HEAD` is answered by the `GET` route (PHP sends no body), and `OPTIONS` is answered automatically:
+
+```text
+GET  /login  → 405  Allow: POST, OPTIONS     {"status_code":405,"reason_phrase":"Method Not Allowed"}
+POST /       → 405  Allow: GET, HEAD, OPTIONS
+OPTIONS /    → 200  Allow: GET, HEAD, OPTIONS
+```
+
 See the [league/route documentation][routing-doc] for everything the router can do. Touch adds a few helpers:
 
 #### Response class

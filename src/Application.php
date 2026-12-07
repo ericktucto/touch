@@ -71,8 +71,6 @@ class Application
 
     public function run()
     {
-        // send response
-        // TODO: METHOD_NOT_ALLOWED
         $response = $this->router->handle($this->server);
         (new Emitter())->emit($response);
         $this->terminate($this->server, $response);

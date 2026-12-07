@@ -33,8 +33,10 @@ Fase 3: features para APIs reales (sección siguiente).
       Queda: registrar (log) las excepciones, porque hoy un 500 en producción no deja rastro; decidir el formato
       definitivo (¿`application/problem+json`?). Whoops solo ve los errores de fuera del router (arranque, emisión,
       `terminate`).
-- [ ] 405 Method Not Allowed: verificar cómo se comporta hoy (hay un TODO en `Application::run()`) y la cabecera
-      `Allow`.
+- [x] 405 Method Not Allowed: ya funcionaba (league/route genera el status, el JSON y `Allow`); se borró el TODO de
+      `Application::run()`. `TouchStrategy` completa `Allow` según el RFC 9110: añade `HEAD` cuando hay `GET`
+      (FastRoute responde `HEAD` con la ruta `GET`) y `OPTIONS` en la respuesta automática a `OPTIONS`. Tests de punta
+      a punta y sección en el README.
 - [ ] Bodies `application/x-www-form-urlencoded` y `multipart/form-data` en `Request`.
 - [ ] Middleware registrado por alias del contenedor (hoy solo se aceptan nombres de clase).
 - [ ] Sesiones, como plugin.
