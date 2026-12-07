@@ -14,6 +14,7 @@ Microframework PHP, create to web applications with Touch
   - [Plugins](#plugins)
     - [Whoops](#whoops)
     - [Twig](#twig)
+    - [Eloquent](#eloquent)
   - [Ecosystem](#ecosystem)
     - [Routing](#routing)
     - [Middleware](#middleware)
@@ -60,6 +61,7 @@ See [config.example.yml](config.example.yml) for a full example.
 ```yml
 debug: false # optional: true or false. Default: true only with env: local. Never true in production
 views: "./views" # Twig plugin: templates directory (default: views, relative to the config.yml directory)
+# databases: Eloquent plugin (EloquentProvider), see the Eloquent section below
 databases:
   default: mysql # optional: connection used by default (first one if omitted)
   mysql:
@@ -213,6 +215,79 @@ $kernel->addProvider(new TwigProvider(['cache' => dirname(__DIR__) . '/var/twig'
 ```
 
 If `twig/twig` is not installed, the provider throws `MissingPackageException` when the application boots.
+
+### Eloquent
+Database access with Eloquent ORM. Install the package and add the provider before `Application::create()`:
+
+```bash
+composer require illuminate/database
+```
+
+```php
+use Touch\Plugin\Eloquent\EloquentProvider;
+
+$kernel = new Kernel(dirname(__DIR__));
+$kernel->addProvider(new EloquentProvider());
+$app = Application::create($kernel);
+```
+
+Connections are set in the `databases` key of `config.yml`. The `default` key is optional (the first connection is
+used when omitted):
+
+```yml
+databases:
+  default: mysql
+  mysql:
+    driver: mysql
+    host: localhost
+    dbname: application
+    user: root
+    password:
+  local:
+    driver: sqlite
+    path: ./database.sqlite
+```
+
+Supported drivers are `mysql`, `pgsql`, `sqlite` and `sqlsrv`. Touch keys `dbname`, `user` and `path` are accepted,
+and so are the Laravel ones (`database`, `username`); any other option (`port`, `charset`, `prefix`...) is passed
+as is. For `mysql`, `charset` defaults to `utf8mb4`. A relative sqlite path is relative to the directory of
+`config.yml`, and the file must exist (create it with `touch database.sqlite`); `:memory:` is also accepted.
+
+Models are regular Eloquent models, and the connection is set when the application boots:
+
+```php
+use Illuminate\Database\Eloquent\Model;
+
+class User extends Model
+{
+    protected $fillable = ['name'];
+}
+
+$app->route()->get('/users', fn() => Response::json(User::query()->get()->toArray()));
+```
+
+`Illuminate\Database\ConnectionResolverInterface::class` and `Illuminate\Database\Capsule\Manager::class` are in
+the container, so you can use the query builder or the schema builder directly:
+
+```php
+use Illuminate\Database\ConnectionResolverInterface;
+
+$db = $app->getContainer()->get(ConnectionResolverInterface::class)->connection();
+$db->table('users')->where('name', 'erick')->first();
+$db->getSchemaBuilder()->hasTable('users');
+```
+
+Model events (observers, `creating`...) need an event dispatcher, which is not included. Install
+`composer require illuminate/events` and set it in the `boot()` of your own provider:
+
+```php
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Events\Dispatcher;
+
+Model::setEventDispatcher(new Dispatcher());
+```
+
+If `illuminate/database` is not installed, the provider throws `MissingPackageException` when the application boots.
 
 ## Ecosystem
 ### Routing

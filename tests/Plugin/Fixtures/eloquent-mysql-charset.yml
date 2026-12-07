@@ -1,0 +1,7 @@
+env: testing
+databases:
+  mysql:
+    driver: mysql
+    database: application
+    username: laravel
+    charset: latin1

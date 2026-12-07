@@ -1,0 +1,4 @@
+env: testing
+databases:
+  broken:
+    host: localhost

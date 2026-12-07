@@ -2,6 +2,7 @@ env: local # local, testing or production (Clockwork only runs in local)
 # debug: true # optional, true or false. Shows exception details in 500 responses and enables Whoops.
 #             Default: true only with env: local. Never true in production
 views: "./views" # optional, Twig plugin (TwigProvider): templates directory (default: views)
+# optional, Eloquent plugin (EloquentProvider): database connections
 databases:
   mysql:
     driver: mysql

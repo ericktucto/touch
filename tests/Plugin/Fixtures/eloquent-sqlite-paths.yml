@@ -1,0 +1,11 @@
+env: testing
+databases:
+  relative:
+    driver: sqlite
+    path: ./database.sqlite
+  memory:
+    driver: sqlite
+    path: ":memory:"
+  absolute:
+    driver: sqlite
+    path: /var/data/app.sqlite

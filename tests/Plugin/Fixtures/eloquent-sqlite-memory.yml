@@ -1,0 +1,5 @@
+env: testing
+databases:
+  main:
+    driver: sqlite
+    database: ":memory:"

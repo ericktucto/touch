@@ -1,0 +1,93 @@
+<?php
+
+namespace Touch\Plugin\Eloquent;
+
+/**
+ * Validates the `databases` config key and translates it to Laravel connection arrays.
+ *
+ * @internal
+ */
+final class DatabaseConfig
+{
+    /** @var array<string, array<string, mixed>> */
+    private array $connections = [];
+    private string $default;
+
+    /**
+     * @param array<array-key, mixed> $databases
+     */
+    public function __construct(array $databases, private readonly string $projectPath)
+    {
+        $default = $databases['default'] ?? null;
+        unset($databases['default']);
+
+        if ($databases === []) {
+            throw new \InvalidArgumentException(
+                "EloquentProvider needs at least one connection in the 'databases' config key",
+            );
+        }
+        foreach ($databases as $name => $connection) {
+            $name = (string) $name;
+            if (!is_array($connection) || !isset($connection['driver']) || !is_string($connection['driver'])) {
+                throw new \InvalidArgumentException("Database connection '{$name}' must be an array with a 'driver'");
+            }
+            $this->connections[$name] = $this->translate($name, $connection);
+        }
+
+        if ($default === null) {
+            $this->default = (string) array_key_first($this->connections);
+        } elseif ((is_string($default) || is_int($default)) && isset($this->connections[(string) $default])) {
+            // YAML reads a numeric name (`default: 0`) as an int
+            $this->default = (string) $default;
+        } else {
+            $label = is_string($default) || is_int($default) ? (string) $default : get_debug_type($default);
+            throw new \InvalidArgumentException("Default database connection '{$label}' is not defined");
+        }
+    }
+
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    public function connections(): array
+    {
+        return $this->connections;
+    }
+
+    public function defaultName(): string
+    {
+        return $this->default;
+    }
+
+    /**
+     * @param array<array-key, mixed> $connection
+     * @return array<string, mixed>
+     */
+    private function translate(string $name, array $connection): array
+    {
+        $aliases = ['dbname' => 'database', 'user' => 'username', 'path' => 'database'];
+        foreach ($aliases as $touch => $laravel) {
+            if (array_key_exists($touch, $connection)) {
+                if (!array_key_exists($laravel, $connection)) {
+                    $connection[$laravel] = $connection[$touch];
+                }
+                unset($connection[$touch]);
+            }
+        }
+
+        if ($connection['driver'] === 'mysql') {
+            $connection['charset'] ??= 'utf8mb4';
+        }
+        if ($connection['driver'] === 'sqlite') {
+            $database = $connection['database'] ?? null;
+            if (!is_string($database) || $database === '') {
+                throw new \InvalidArgumentException("Database connection '{$name}' (sqlite) needs a 'path'");
+            }
+            if ($database !== ':memory:' && !str_starts_with($database, '/')) {
+                $relative = preg_replace('#^\./#', '', $database);
+                $connection['database'] = rtrim($this->projectPath, '/') . '/' . $relative;
+            }
+        }
+        /** @var array<string, mixed> $connection */
+        return $connection;
+    }
+}
