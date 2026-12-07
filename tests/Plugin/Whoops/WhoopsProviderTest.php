@@ -43,7 +43,7 @@ class WhoopsProviderTest extends TestCase
     // Run::register() also adds a shutdown function that unregister() cannot remove; it does nothing once
     // the Run is unregistered.
     #[Test]
-    public function registers_whoops_in_local(): void
+    public function registers_whoops_in_local_by_default_debug(): void
     {
         $run = $this->build('local');
         try {
@@ -55,11 +55,22 @@ class WhoopsProviderTest extends TestCase
     }
 
     #[Test]
+    public function registers_whoops_with_debug_outside_local(): void
+    {
+        $run = $this->build('testing-debug');
+        try {
+            $this->assertSame([$run, Run::EXCEPTION_HANDLER], $this->activeExceptionHandler());
+        } finally {
+            $run->unregister();
+        }
+    }
+
+    #[Test]
     #[RunInSeparateProcess]
-    public function does_not_load_whoops_outside_local(): void
+    public function does_not_load_whoops_without_debug(): void
     {
         $this->buildKernel('production');
-        $this->assertFalse(class_exists(Run::class, false), 'filp/whoops must not be loaded outside local');
+        $this->assertFalse(class_exists(Run::class, false), 'filp/whoops must not be loaded without debug');
     }
 
     #[Test]

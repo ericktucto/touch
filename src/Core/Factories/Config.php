@@ -68,6 +68,13 @@ class Config
                 1,
             );
         }
+        if ($config->has("debug")) {
+            if (!is_bool($config->get("debug"))) {
+                throw new BadStructBasicConfig("Config 'debug' must be true or false", 1);
+            }
+        } else {
+            $config->set("debug", $config->get("env") === "local");
+        }
     }
     public static function checkExistsConfig(string $path, ContainerInterface $container)
     {

@@ -40,11 +40,16 @@ provider y tenga sus propios tests; y la CI siga en verde.
 2. **Plugins en este repo**, en `src/Plugin/<Nombre>/` (`Touch\Plugin\...`). Sus paquetes van a `suggest` y
    `require-dev`; `conflict` acota las versiones soportadas, y cada provider falla con un mensaje claro si falta su
    paquete (`AbstractServiceProvider::requirePackage()`). Los plugins de desarrollo (Whoops, Clockwork) solo lo
-   comprueban en `boot()` y en `local`, porque su paquete suele ir en `require-dev` y falta en producción. El núcleo
-   nunca importa `Touch\Plugin\*`, para poder separarlos en paquetes cuando la API se congele.
+   comprueban en `boot()` y con `debug` activo, porque su paquete suele ir en `require-dev` y falta en producción.
+   El núcleo nunca importa `Touch\Plugin\*`, para poder separarlos en paquetes cuando la API se congele.
 3. **Clockwork depende de los demás, no al revés.** Twig y Eloquent no conocen Clockwork; `ClockworkProvider`, en
    `boot()`, se engancha a lo que haya en el contenedor. Lo que ocurre tras emitir la respuesta va en la interfaz
-   opcional `TerminableProvider`. Whoops y Clockwork siguen activándose solo en `env: local`.
+   opcional `TerminableProvider`.
+4. **Entorno y debug son ajustes distintos**, como en Laravel (`APP_ENV` / `APP_DEBUG`) y Symfony (`kernel.debug`).
+   `env` elige configuración; `debug` (en `config.yml`, por defecto `true` solo con `env: local`) decide el detalle
+   de los errores y si se activan las herramientas de desarrollo. Los errores JSON detallados son del núcleo; Whoops
+   y Clockwork son plugins que se registran siempre y se activan solos con `debug`, como Clockwork en Laravel.
+   `testing` no activa `debug` por defecto: puede ser un servidor de QA accesible desde fuera.
 
 ### Pasos
 
@@ -54,13 +59,17 @@ y registrar su provider; el README tendrá una sección "Actualizar desde v1.0.3
 - [x] 1. `Kernel::addProvider()`, interfaz `TerminableProvider` y ruta del proyecto obligatoria en `Kernel` (antes la
       adivinaba con `debug_backtrace`). Tests.
 - [x] 2. `WhoopsProvider`: el más pequeño, valida el patrón.
+- [x] 2b. Clave `debug` en la config y manejador de errores JSON en `TouchStrategy`: con `debug`, clase, mensaje,
+      archivo, línea y traza; sin él, un 500 genérico (hoy `JsonStrategy` filtra el mensaje de la excepción, también
+      en producción, en el cuerpo y en la línea de estado). `WhoopsProvider` pasa a activarse con `debug`.
 - [ ] 3. `TwigProvider`; `EngineTemplate` se muda al plugin.
 - [ ] 4. `EloquentProvider`, que además llama a `Model::setConnectionResolver` (hoy los modelos no reciben conexión).
-- [ ] 5. `ClockworkProvider` con sus enganches a Twig, Eloquent y la aplicación (`league/event` se va con él).
-      Arreglar el puente: `Dispatcher` le pasa un array a `EloquentEvent`, que espera un `Model`. Registrar
-      `EloquentDataSource`, que hoy no se usa (las consultas SQL no llegan a Clockwork). Las cabeceras `X-Clockwork-*`
-      se envían con `header()` después de emitir la respuesta, así que sin buffer de salida (`output_buffering=0`) no
-      llegan y la extensión no ve la petición: añadirlas a la respuesta PSR antes de emitirla (middleware global).
+- [ ] 5. `ClockworkProvider` con sus enganches a Twig, Eloquent y la aplicación (`league/event` se va con él), que
+      se activa con `debug` en vez de con `env: local`. Arreglar el puente: `Dispatcher` le pasa un array a
+      `EloquentEvent`, que espera un `Model`. Registrar `EloquentDataSource`, que hoy no se usa (las consultas SQL no
+      llegan a Clockwork). Las cabeceras `X-Clockwork-*` se envían con `header()` después de emitir la respuesta, así
+      que sin buffer de salida (`output_buffering=0`) no llegan y la extensión no ve la petición: añadirlas a la
+      respuesta PSR antes de emitirla (middleware global).
 - [ ] 6. `composer.json` (`suggest`, `require-dev`, `conflict`; quitar `nyholm/psr7`, que no se usa, y pasar
       `symfony/var-dumper` a `suggest`), job de CI que desinstala los plugins y corre los tests del núcleo, README
       y las descripciones de `.claude/agents/*.md`, que aún presentan Twig, Eloquent, Clockwork y Whoops como núcleo.
@@ -68,10 +77,12 @@ y registrar su provider; el README tendrá una sección "Actualizar desde v1.0.3
 ## Fase 3: features para APIs reales
 
 - [ ] Validación integrada (sobre Valitron / `ValidRequest`) que responda 422 en JSON.
-- [ ] Manejo de errores: JSON por defecto y HTML mediante plugin. Incluye que `TouchStrategy` fuerza JSON en las
-      respuestas que genera el router (404, 405, excepciones): el plugin HTML aportará su propia estrategia.
-      Ojo: `JsonStrategy` atrapa toda excepción lanzada dentro de una ruta y responde un 500 en JSON con el mensaje,
-      también en producción, así que Whoops solo ve los errores de fuera del router (arranque, emisión, `terminate`).
+- [ ] Manejo de errores: HTML mediante plugin (el plugin HTML aportará su propia estrategia, porque `TouchStrategy`
+      fuerza JSON en las respuestas que genera el router). Lo básico ya está desde el paso 2b de la Fase 2: 500
+      genérico sin filtrar el mensaje y detalle con `debug`, también para el middleware que falla al construirse.
+      Queda: registrar (log) las excepciones, porque hoy un 500 en producción no deja rastro; decidir el formato
+      definitivo (¿`application/problem+json`?). Whoops solo ve los errores de fuera del router (arranque, emisión,
+      `terminate`).
 - [ ] 405 Method Not Allowed: verificar cómo se comporta hoy (hay un TODO en `Application::run()`) y la cabecera `Allow`.
 - [ ] Bodies `application/x-www-form-urlencoded` y `multipart/form-data` en `Request`.
 - [ ] Middleware registrado por alias del contenedor (hoy solo se aceptan nombres de clase).
@@ -79,7 +90,7 @@ y registrar su provider; el README tendrá una sección "Actualizar desde v1.0.3
 
 ## Calidad
 
-- [ ] Subir psalm de `errorLevel="7"` hacia 4–5: quedan 78 avisos de nivel info (tipos de retorno y de parámetros
+- [ ] Subir psalm de `errorLevel="7"` hacia 4–5: quedan 76 avisos de nivel info (tipos de retorno y de parámetros
       que faltan, etc.).
 
 ## Dependencias

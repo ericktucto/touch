@@ -1,0 +1,153 @@
+<?php
+
+namespace Touch\Tests\Integration;
+
+use GuzzleHttp\Psr7\ServerRequest;
+use League\Route\Http\Exception\BadRequestException;
+use League\Route\Http\Exception\MethodNotAllowedException;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
+use Psr\Http\Message\ResponseInterface;
+use RuntimeException;
+use Touch\Application;
+use Touch\Core\Kernel;
+use Touch\Tests\Integration\Fixtures\Middlewares\FailingConstructorMiddleware;
+
+class ThrowableHandlerTest extends TestCase
+{
+    private const GENERIC = '{"status_code":500,"reason_phrase":"Internal Server Error"}';
+
+    private function request(string $fixture, string $path): ResponseInterface
+    {
+        $app = Application::create(new Kernel("./tests/Integration/Fixtures/{$fixture}"));
+        $app->route()->get('/boom', function (): never {
+            throw new RuntimeException('SQLSTATE secret');
+        });
+        $app->route()->get('/bad', function (): never {
+            throw new BadRequestException('Invalid id');
+        });
+        return $app->handle(new ServerRequest('GET', $path));
+    }
+
+    public static function noDebugFixtures(): array
+    {
+        return ['testing' => ['config.yml'], 'production' => ['config.prod.yml']];
+    }
+
+    public static function allFixtures(): array
+    {
+        return [...self::noDebugFixtures(), 'debug' => ['config.debug.yml']];
+    }
+
+    #[Test]
+    #[DataProvider('noDebugFixtures')]
+    public function generic_500_without_debug(string $fixture): void
+    {
+        $response = $this->request($fixture, '/boom');
+        $this->assertSame(500, $response->getStatusCode());
+        $this->assertSame('Internal Server Error', $response->getReasonPhrase());
+        $this->assertSame(self::GENERIC, (string) $response->getBody());
+        $this->assertStringContainsString('application/json', $response->getHeaderLine('content-type'));
+        $this->assertStringNotContainsString('secret', (string) $response->getBody());
+        $this->assertStringNotContainsString('secret', $response->getReasonPhrase());
+    }
+
+    #[Test]
+    public function exception_details_with_debug(): void
+    {
+        $response = $this->request('config.debug.yml', '/boom');
+        $this->assertSame(500, $response->getStatusCode());
+        $this->assertSame('Internal Server Error', $response->getReasonPhrase());
+        $body = (string) $response->getBody();
+        $this->assertJsonValueEquals($body, '$.reason_phrase', 'Internal Server Error');
+        $this->assertJsonValueEquals($body, '$.exception.class', 'RuntimeException');
+        $this->assertJsonValueEquals($body, '$.exception.message', 'SQLSTATE secret');
+        $data = json_decode($body, true);
+        $this->assertIsString($data['exception']['file']);
+        $this->assertIsInt($data['exception']['line']);
+        $this->assertIsArray($data['exception']['trace']);
+        $this->assertStringNotContainsString('secret', $response->getReasonPhrase());
+    }
+
+    #[Test]
+    #[DataProvider('allFixtures')]
+    public function http_exceptions_keep_status_and_message(string $fixture): void
+    {
+        $response = $this->request($fixture, '/bad');
+        $this->assertSame(400, $response->getStatusCode());
+        $body = (string) $response->getBody();
+        $this->assertJsonValueEquals($body, '$.reason_phrase', 'Invalid id');
+        $this->assertJsonValueEquals($body, '$.status_code', 400);
+    }
+
+    #[Test]
+    #[DataProvider('allFixtures')]
+    public function unknown_route_stays_404(string $fixture): void
+    {
+        $response = $this->request($fixture, '/nope');
+        $this->assertSame(404, $response->getStatusCode());
+        $this->assertSame('{"status_code":404,"reason_phrase":"Not Found"}', (string) $response->getBody());
+    }
+
+    #[Test]
+    public function http_exception_with_invalid_utf8_still_answers_json(): void
+    {
+        $app = Application::create(new Kernel('./tests/Integration/Fixtures/config.prod.yml'));
+        $app->route()->get('/utf8', function (): never {
+            throw new BadRequestException("bad \xB1 id");
+        });
+
+        $response = $app->handle(new ServerRequest('GET', '/utf8'));
+
+        $this->assertSame(400, $response->getStatusCode());
+        $this->assertJson((string) $response->getBody());
+        $this->assertJsonValueEquals((string) $response->getBody(), '$.status_code', 400);
+    }
+
+    #[Test]
+    public function http_exception_headers_are_kept(): void
+    {
+        $app = Application::create(new Kernel('./tests/Integration/Fixtures/config.prod.yml'));
+        $app->route()->get('/allow', function (): never {
+            throw new MethodNotAllowedException(['GET', 'POST']);
+        });
+
+        $response = $app->handle(new ServerRequest('GET', '/allow'));
+
+        $this->assertSame(405, $response->getStatusCode());
+        $this->assertSame('GET, POST', $response->getHeaderLine('Allow'));
+        $this->assertStringContainsString('application/json', $response->getHeaderLine('content-type'));
+    }
+
+    public static function failingMiddleware(): array
+    {
+        $failing = FailingConstructorMiddleware::class;
+        return [
+            'router' => ['/ok', function (Application $app) use ($failing): void {
+                $app->route()->get('/ok', fn() => []);
+                $app->route()->middleware($failing);
+            }],
+            'group' => ['/g/ok', function (Application $app) use ($failing): void {
+                $app->route()->group('/g', fn($group) => $group->get('/ok', fn() => []), $failing);
+            }],
+            'route' => ['/ok', function (Application $app) use ($failing): void {
+                $app->route()->get('/ok', fn() => [])->lazyMiddleware($failing);
+            }],
+        ];
+    }
+
+    // league/route builds these before its throwable handler is on the stack; Touch\Http\Router::dispatch() covers it.
+    #[Test]
+    #[DataProvider('failingMiddleware')]
+    public function middleware_that_fails_to_build_gets_generic_500(string $path, callable $register): void
+    {
+        $app = Application::create(new Kernel('./tests/Integration/Fixtures/config.prod.yml'));
+        $register($app);
+
+        $response = $app->handle(new ServerRequest('GET', $path));
+
+        $this->assertSame(500, $response->getStatusCode());
+        $this->assertSame('Internal Server Error', $response->getReasonPhrase());
+        $this->assertSame(self::GENERIC, (string) $response->getBody());
+    }
+}

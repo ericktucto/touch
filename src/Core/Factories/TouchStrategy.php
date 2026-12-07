@@ -10,7 +10,10 @@ class TouchStrategy
 {
     public static function create(ContainerInterface $container): Strategy
     {
-        $strategy = new Strategy($container->get(ResponseFactoryInterface::class));
+        $strategy = new Strategy(
+            $container->get(ResponseFactoryInterface::class),
+            $container->get('config')->get('debug') === true,
+        );
         $strategy->setContainer($container);
         return $strategy;
     }

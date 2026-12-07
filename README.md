@@ -8,6 +8,7 @@ Microframework PHP, create to web applications with Touch
     - [1. Create config.yml](#1-create-configyml)
     - [2. Create index.php file](#2-create-indexphp-file)
     - [3. Optional config keys](#3-optional-config-keys)
+  - [Errors](#errors)
   - [Integrated Packages](#integrated-packages)
   - [Service providers](#service-providers)
   - [Plugins](#plugins)
@@ -31,8 +32,8 @@ env: local # required: local, testing or production
 ```
 
 `env` is required and must be one of `local`, `testing` or `production`; any other value (or a missing key)
-throws `BadStructBasicConfig`. Clockwork (debugger) is only activated when `env` is `local`; Whoops (error pages)
-is an optional plugin, see [Plugins](#plugins).
+throws `BadStructBasicConfig`. Clockwork (debugger) is only activated when `env` is `local`. Error details and the
+optional Whoops plugin depend on the `debug` key instead, see [Errors](#errors) and [Plugins](#plugins).
 
 ### 2. Create index.php file
 
@@ -57,6 +58,7 @@ The `Kernel` argument is the directory that contains `config.yml` (or the path o
 See [config.example.yml](config.example.yml) for a full example.
 
 ```yml
+debug: false # optional: true or false. Default: true only with env: local. Never true in production
 views: "./views" # Twig templates directory (default: views, relative to the config.yml directory)
 databases:
   default: mysql # optional: connection used by default (first one if omitted)
@@ -69,6 +71,43 @@ databases:
   local:
     driver: sqlite
     path: ./database.sqlite
+```
+
+`debug` must be a boolean (`true` or `false`), otherwise `BadStructBasicConfig` is thrown. When omitted it is `true`
+only with `env: local`. Never set it to `true` in production: it exposes exception details to clients.
+
+## Errors
+An exception that is not caught in a route answers a generic JSON `500`; the exception message is never sent:
+
+```json
+{"status_code":500,"reason_phrase":"Internal Server Error"}
+```
+
+With `debug` enabled the body adds an `exception` key with the class, message, file, line and trace:
+
+```json
+{
+  "status_code": 500,
+  "reason_phrase": "Internal Server Error",
+  "exception": {
+    "class": "RuntimeException",
+    "message": "Something failed",
+    "file": "/app/src/UserController.php",
+    "line": 42,
+    "trace": ["#0 /app/vendor/league/route/src/Route.php(..): ...", "#1 {main}"]
+  }
+}
+```
+
+HTTP exceptions from league/route (`NotFoundException`, `BadRequestException`...) and your own subclasses of
+`League\Route\Http\Exception` keep their status and their message, with or without `debug`. That message is meant
+for the client, so never put internal details in it:
+
+```php
+use League\Route\Http\Exception\BadRequestException;
+
+$app->route()->get('/users/{id}', fn() => throw new BadRequestException('Invalid id'));
+// 400 {"status_code":400,"reason_phrase":"Invalid id"}
 ```
 
 ## Integrated packages
@@ -134,9 +173,10 @@ $kernel->addProvider(new WhoopsProvider());
 $app = Application::create($kernel);
 ```
 
-It is only activated when `env` is `local`; in any other environment Whoops is never registered and the package is
-not needed, so a `composer install --no-dev` deploy keeps working with the provider in place. In `local`, the
-`Whoops\Run` instance is available in the container as `Whoops\Run::class`, so you can add your own handlers to it.
+It is only activated when `debug` is `true` (by default, only with `env: local`); otherwise Whoops is never
+registered and the package is not needed, so a `composer install --no-dev` deploy keeps working with the provider in
+place. When active, the `Whoops\Run` instance is available in the container as `Whoops\Run::class`, so you can add
+your own handlers to it.
 
 ## Ecosystem
 ### Routing

@@ -14,9 +14,11 @@ use Touch\Core\Factories\{
     Router as RouterFactory,
     ServerRequest as ServerRequestFactory,
     Twig as TwigFactory,
+    TouchStrategy as TouchStrategyFactory,
 };
 use Touch\Http\EngineTemplate;
 use Touch\Http\Router;
+use Touch\Http\TouchStrategy;
 
 use function DI\autowire;
 use function DI\factory;
@@ -24,6 +26,7 @@ use function DI\factory;
 return [
     ResponseFactoryInterface::class => fn() => new ResponseFactory(),
     Router::class => factory([RouterFactory::class, "create"]),
+    TouchStrategy::class => factory([TouchStrategyFactory::class, "create"]),
     ServerRequestInterface::class => factory([ServerRequestFactory::class, "create"]),
     // @todo DEPENDECIES TO PLUGINS:
     ConnectionResolverInterface::class => factory([

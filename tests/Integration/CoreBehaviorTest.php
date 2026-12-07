@@ -21,6 +21,7 @@ class CoreBehaviorTest extends TestCase
             'env invalid' => ['invalid-env.yml', 'env'],
             'definitions not array' => ['definitions-not-array.yml', 'definitions key must be array'],
             'definitions file missing' => ['definitions-missing.yml', 'BadConfigs/./missing.php'],
+            'debug not bool' => ['debug-not-bool.yml', "'debug' must be true or false"],
         ];
     }
 
@@ -33,6 +34,25 @@ class CoreBehaviorTest extends TestCase
         $this->expectException(BadStructBasicConfig::class);
         $this->expectExceptionMessage($messagePart);
         $kernel->getContainer()->get('config');
+    }
+
+    public static function debugValues(): array
+    {
+        return [
+            'local defaults to true' => ['config.local.yml', true],
+            'testing defaults to false' => ['config.yml', false],
+            'production defaults to false' => ['config.prod.yml', false],
+            'explicit true in production' => ['config.prod-debug.yml', true],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('debugValues')]
+    public function debug_config_value(string $file, bool $expected): void
+    {
+        $kernel = new Kernel("./tests/Integration/Fixtures/{$file}");
+        $kernel->build();
+        $this->assertSame($expected, $kernel->getContainer()->get('config')->get('debug'));
     }
 
     #[Test]

@@ -7,15 +7,47 @@ use League\Route\Middleware\MiddlewareAwareInterface;
 use League\Route\RouteGroup;
 use League\Route\Router as LeagueRouter;
 use Override;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
+use Psr\Http\Server\RequestHandlerInterface;
+use Throwable;
 
 class Router extends LeagueRouter
 {
-    private const INVALID = 'Middleware must be a class name or an instance of ' . MiddlewareInterface::class;
+    private const string INVALID = 'Middleware must be a class name or an instance of ' . MiddlewareInterface::class;
 
     public function getRouteData(): array
     {
         return $this->routeCollector->getData();
+    }
+
+    /**
+     * league/route resolves middleware given as class names before its throwable handler is on the stack, so an
+     * exception thrown while building one (e.g. a constructor that connects to a database) would skip it and reach
+     * the client with its message. Those exceptions go through the strategy's throwable handler too.
+     */
+    #[Override]
+    public function dispatch(ServerRequestInterface $request): ResponseInterface
+    {
+        try {
+            return parent::dispatch($request);
+        } catch (Throwable $exception) {
+            $strategy = $this->getStrategy();
+            if ($strategy === null) {
+                throw $exception;
+            }
+            $rethrow = new class ($exception) implements RequestHandlerInterface {
+                public function __construct(private readonly Throwable $exception) {}
+
+                #[Override]
+                public function handle(ServerRequestInterface $request): ResponseInterface
+                {
+                    throw $this->exception;
+                }
+            };
+            return $strategy->getThrowableHandler()->process($request, $rethrow);
+        }
     }
 
     /**

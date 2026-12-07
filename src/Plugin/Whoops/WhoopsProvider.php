@@ -16,7 +16,7 @@ class WhoopsProvider extends AbstractServiceProvider
     #[\Override]
     public function register(ContainerBuilder $builder): void
     {
-        // Lazy definition: nothing from filp/whoops is loaded until boot() runs in local.
+        // Lazy definition: nothing from filp/whoops is loaded until boot() runs with debug on.
         $builder->addDefinitions([
             Run::class => factory(function (): Run {
                 $run = new Run();
@@ -29,7 +29,7 @@ class WhoopsProvider extends AbstractServiceProvider
     #[\Override]
     public function boot(ContainerInterface $container): void
     {
-        if ($container->get('config')->get('env') !== 'local') {
+        if ($container->get('config')->get('debug') !== true) {
             return;
         }
         // Checked here, not in register(): filp/whoops is usually a dev dependency, missing in production.
