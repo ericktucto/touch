@@ -10,13 +10,10 @@ use Touch\Core\Clockwork\Laravel\Dispatcher as ClockworkDispatcher;
 use Touch\Core\Factories\{
     Clockwork as ClockworkFactory,
     EloquentConnection as EloquentConnectionFactory,
-    EngineTemplate as EngineTemplateFactory,
     Router as RouterFactory,
     ServerRequest as ServerRequestFactory,
-    Twig as TwigFactory,
     TouchStrategy as TouchStrategyFactory,
 };
-use Touch\Http\EngineTemplate;
 use Touch\Http\Router;
 use Touch\Http\TouchStrategy;
 
@@ -35,7 +32,5 @@ return [
     ]),
     DispatcherContract::class => autowire(ClockworkDispatcher::class),
     Clockwork::class => factory([ClockworkFactory::class, "create"]),
-    EngineTemplate::class => factory([EngineTemplateFactory::class, "create"]),
-    "twig" => factory([TwigFactory::class, "create"]),
     "root" => fn() => __DIR__,
 ];

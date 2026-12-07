@@ -70,13 +70,10 @@ class CoreFixesTest extends TestCase
     }
 
     #[Test]
-    public function production_twig_does_not_expose_clockwork(): void
+    public function production_does_not_expose_clockwork(): void
     {
         $kernel = new Kernel('./tests/Integration/Fixtures/config.prod.yml');
         $app = Application::create($kernel);
-        $twig = $app->getContainer()->get('twig');
-        $this->assertStringContainsString('hello erick', $twig->render('index.twig'));
-
         $response = $app->handle(new ServerRequest('GET', '/__clockwork/algo'));
         $this->assertSame(404, $response->getStatusCode());
     }

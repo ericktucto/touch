@@ -54,7 +54,7 @@ class RequestToAplicationTest extends TestCase
     }
 
     #[Test]
-    public function show_index_template_twig(): void
+    public function show_html_response(): void
     {
         $kernel = new Kernel('./tests/Integration/Fixtures');
         $app = Application::create($kernel);

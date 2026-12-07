@@ -13,10 +13,10 @@ Microframework PHP, create to web applications with Touch
   - [Service providers](#service-providers)
   - [Plugins](#plugins)
     - [Whoops](#whoops)
+    - [Twig](#twig)
   - [Ecosystem](#ecosystem)
     - [Routing](#routing)
     - [Middleware](#middleware)
-    - [Templates with Twig](#templates-with-twig)
 
 ## Install with Composer
 ```bash
@@ -59,7 +59,7 @@ See [config.example.yml](config.example.yml) for a full example.
 
 ```yml
 debug: false # optional: true or false. Default: true only with env: local. Never true in production
-views: "./views" # Twig templates directory (default: views, relative to the config.yml directory)
+views: "./views" # Twig plugin: templates directory (default: views, relative to the config.yml directory)
 databases:
   default: mysql # optional: connection used by default (first one if omitted)
   mysql:
@@ -178,6 +178,42 @@ registered and the package is not needed, so a `composer install --no-dev` deplo
 place. When active, the `Whoops\Run` instance is available in the container as `Whoops\Run::class`, so you can add
 your own handlers to it.
 
+### Twig
+HTML templates. Install the package and add the provider before `Application::create()`:
+
+```bash
+composer require twig/twig
+```
+
+```php
+use Touch\Plugin\Twig\TwigProvider;
+
+$kernel = new Kernel(dirname(__DIR__));
+$kernel->addProvider(new TwigProvider());
+$app = Application::create($kernel);
+```
+
+Templates live in the directory set by the `views` config key (default `views`, relative to the directory of
+`config.yml`, or an absolute path). `Touch\Plugin\Twig\EngineTemplate` renders `views/users/index.twig` from
+`users.index` and returns a ready HTML `Response`:
+
+```php
+use Touch\Plugin\Twig\EngineTemplate;
+
+$app->route()->get('/users', fn() => $app->getContainer()
+    ->get(EngineTemplate::class)
+    ->render('users.index', ['title' => 'Users']));
+```
+
+The `Twig\Environment` instance is in the container as `Twig\Environment::class`, so you can add extensions to it or
+inject it. `TwigProvider` accepts the `Twig\Environment` options:
+
+```php
+$kernel->addProvider(new TwigProvider(['cache' => dirname(__DIR__) . '/var/twig']));
+```
+
+If `twig/twig` is not installed, the provider throws `MissingPackageException` when the application boots.
+
 ## Ecosystem
 ### Routing
 Create your routing web applications
@@ -293,20 +329,6 @@ $app->route()
 // ...or as the third parameter of group(): a class name, an instance or an array mixing both
 $app->route()->group('/api/v2', new AdminRoutes, AuthMiddleware::class);
 $app->route()->group('/api/v3', new AdminRoutes, [AuthMiddleware::class, new ApiKeyMiddleware()]);
-```
-
-### Templates with Twig
-Twig is optional. Templates live in the directory set by the `views` config key (default `views`, relative to the
-directory of `config.yml`). `Touch\Http\EngineTemplate` renders `views/users/index.twig` from `users.index`
-and returns a ready `Response`:
-
-```php
-<?php
-use Touch\Http\EngineTemplate;
-
-$app->route()->get('/users', fn() => $app->getContainer()
-    ->get(EngineTemplate::class)
-    ->render('users.index', ['title' => 'Users']));
 ```
 
 [phpdi-doc]: https://php-di.org

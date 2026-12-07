@@ -22,7 +22,7 @@ Sirve a tres propósitos a la vez, y cada decisión debe respetar los tres:
 
 ## Ahora
 
-Fase 2, paso 3: `TwigProvider`.
+Fase 2, paso 4: `EloquentProvider`.
 
 ## Fase 2: núcleo mínimo con plugins
 
@@ -62,17 +62,24 @@ y registrar su provider; el README tendrá una sección "Actualizar desde v1.0.3
 - [x] 2b. Clave `debug` en la config y manejador de errores JSON en `TouchStrategy`: con `debug`, clase, mensaje,
       archivo, línea y traza; sin él, un 500 genérico (hoy `JsonStrategy` filtra el mensaje de la excepción, también
       en producción, en el cuerpo y en la línea de estado). `WhoopsProvider` pasa a activarse con `debug`.
-- [ ] 3. `TwigProvider`; `EngineTemplate` se muda al plugin.
+- [x] 3. `TwigProvider`; `EngineTemplate` se muda al plugin (`Touch\Plugin\Twig`) y Twig se pide al contenedor como
+      `Twig\Environment::class` (ya no existe la clave `"twig"`).
 - [ ] 4. `EloquentProvider`, que además llama a `Model::setConnectionResolver` (hoy los modelos no reciben conexión).
 - [ ] 5. `ClockworkProvider` con sus enganches a Twig, Eloquent y la aplicación (`league/event` se va con él), que
-      se activa con `debug` en vez de con `env: local`. Arreglar el puente: `Dispatcher` le pasa un array a
-      `EloquentEvent`, que espera un `Model`. Registrar `EloquentDataSource`, que hoy no se usa (las consultas SQL no
-      llegan a Clockwork). Las cabeceras `X-Clockwork-*` se envían con `header()` después de emitir la respuesta, así
-      que sin buffer de salida (`output_buffering=0`) no llegan y la extensión no ve la petición: añadirlas a la
-      respuesta PSR antes de emitirla (middleware global).
+      se activa con `debug` en vez de con `env: local`. Desde el paso 3 las vistas de Twig no llegan a Clockwork:
+      `ClockworkProvider` debe volver a registrar `TwigDataSource` si hay `TwigProvider`. Arreglar el puente:
+      `Dispatcher` le pasa un array a `EloquentEvent`, que espera un `Model`. Registrar `EloquentDataSource`, que hoy
+      no se usa (las consultas SQL no llegan a Clockwork). Las cabeceras `X-Clockwork-*` se envían con `header()`
+      después de emitir la respuesta, así que sin buffer de salida (`output_buffering=0`) no llegan y la extensión no
+      ve la petición: añadirlas a la respuesta PSR antes de emitirla (middleware global). Al abrir
+      `/__clockwork/app`, Clockwork copia su web a `<proyecto>/clockwork/web`: decidir la ruta (¿`var/`?) o
+      servirla desde `vendor`.
 - [ ] 6. `composer.json` (`suggest`, `require-dev`, `conflict`; quitar `nyholm/psr7`, que no se usa, y pasar
       `symfony/var-dumper` a `suggest`), job de CI que desinstala los plugins y corre los tests del núcleo, README
       y las descripciones de `.claude/agents/*.md`, que aún presentan Twig, Eloquent, Clockwork y Whoops como núcleo.
+      La sección "Actualizar desde v1.0.3-alpha" debe recoger: ruta obligatoria en `Kernel` (1), `WhoopsProvider` (2),
+      clave `debug` y errores 500 genéricos (2b), `TwigProvider`, el nuevo namespace de `EngineTemplate` y
+      `Twig\Environment::class` en vez de `"twig"` (3), y lo que añadan los pasos 4 y 5.
 
 ## Fase 3: features para APIs reales
 
@@ -83,14 +90,15 @@ y registrar su provider; el README tendrá una sección "Actualizar desde v1.0.3
       Queda: registrar (log) las excepciones, porque hoy un 500 en producción no deja rastro; decidir el formato
       definitivo (¿`application/problem+json`?). Whoops solo ve los errores de fuera del router (arranque, emisión,
       `terminate`).
-- [ ] 405 Method Not Allowed: verificar cómo se comporta hoy (hay un TODO en `Application::run()`) y la cabecera `Allow`.
+- [ ] 405 Method Not Allowed: verificar cómo se comporta hoy (hay un TODO en `Application::run()`) y la cabecera
+      `Allow`.
 - [ ] Bodies `application/x-www-form-urlencoded` y `multipart/form-data` en `Request`.
 - [ ] Middleware registrado por alias del contenedor (hoy solo se aceptan nombres de clase).
 - [ ] Sesiones, como plugin.
 
 ## Calidad
 
-- [ ] Subir psalm de `errorLevel="7"` hacia 4–5: quedan 76 avisos de nivel info (tipos de retorno y de parámetros
+- [ ] Subir psalm de `errorLevel="7"` hacia 4–5: quedan 65 avisos de nivel info (tipos de retorno y de parámetros
       que faltan, etc.).
 
 ## Dependencias
