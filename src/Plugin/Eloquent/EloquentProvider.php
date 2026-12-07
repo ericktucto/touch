@@ -5,6 +5,7 @@ namespace Touch\Plugin\Eloquent;
 use DI\ContainerBuilder;
 use Illuminate\Database\Capsule\Manager;
 use Illuminate\Database\ConnectionResolverInterface;
+use Illuminate\Database\Eloquent\Model;
 use Psr\Container\ContainerInterface;
 use Touch\Core\Contracts\AbstractServiceProvider;
 
@@ -41,8 +42,10 @@ class EloquentProvider extends AbstractServiceProvider
     #[\Override]
     public function boot(ContainerInterface $container): void
     {
-        // Gives the Eloquent models their connection resolver. Resolving the Manager here also rejects a malformed
+        // Gives the Eloquent models their connection resolver. Resolving it here also rejects a malformed
         // `databases` key at startup; drivers and credentials are only checked by Laravel on the first query.
-        $container->get(Manager::class)->bootEloquent();
+        // Not Manager::bootEloquent(): it would also hand the models whatever event dispatcher the Manager has (the
+        // one ClockworkProvider sets with debug on), and model events must not depend on debug.
+        Model::setConnectionResolver($container->get(ConnectionResolverInterface::class));
     }
 }

@@ -22,7 +22,7 @@ Sirve a tres propósitos a la vez, y cada decisión debe respetar los tres:
 
 ## Ahora
 
-Fase 2, paso 5: `ClockworkProvider`.
+Fase 2, paso 6: `composer.json`, CI sin plugins y README.
 
 ## Fase 2: núcleo mínimo con plugins
 
@@ -43,8 +43,9 @@ provider y tenga sus propios tests; y la CI siga en verde.
    comprueban en `boot()` y con `debug` activo, porque su paquete suele ir en `require-dev` y falta en producción.
    El núcleo nunca importa `Touch\Plugin\*`, para poder separarlos en paquetes cuando la API se congele.
 3. **Clockwork depende de los demás, no al revés.** Twig y Eloquent no conocen Clockwork; `ClockworkProvider`, en
-   `boot()`, se engancha a lo que haya en el contenedor. Lo que ocurre tras emitir la respuesta va en la interfaz
-   opcional `TerminableProvider`.
+   `boot()`, se engancha a lo que haya en el contenedor. Lo que debe ver todas las peticiones (también 404, 405 y
+   500) envuelve el router con `Router::wrap()`; lo que ocurre tras emitir la respuesta va en la interfaz opcional
+   `TerminableProvider`.
 4. **Entorno y debug son ajustes distintos**, como en Laravel (`APP_ENV` / `APP_DEBUG`) y Symfony (`kernel.debug`).
    `env` elige configuración; `debug` (en `config.yml`, por defecto `true` solo con `env: local`) decide el detalle
    de los errores y si se activan las herramientas de desarrollo. Los errores JSON detallados son del núcleo; Whoops
@@ -67,24 +68,22 @@ y registrar su provider; el README tendrá una sección "Actualizar desde v1.0.3
 - [x] 4. `EloquentProvider`, que además llama a `Model::setConnectionResolver` (antes los modelos no recibían
       conexión). Usa Capsule (`Illuminate\Database\Capsule\Manager`): mysql, pgsql, sqlite y sqlsrv con sus opciones;
       acepta las claves de Touch (`dbname`, `user`, `path`) y las de Laravel; sqlite relativa al proyecto.
-- [ ] 5. `ClockworkProvider` con sus enganches a Twig, Eloquent y la aplicación (`league/event` se va con él), que
-      se activa con `debug` en vez de con `env: local`. Desde el paso 3 las vistas de Twig no llegan a Clockwork:
-      `ClockworkProvider` debe volver a registrar `TwigDataSource` si hay `TwigProvider`. Desde el paso 4 Eloquent no
-      tiene dispatcher de eventos: dárselo con `Manager::setEventDispatcher()` antes de crear las conexiones.
-      Arreglar el puente: `Dispatcher` le pasa un array a `EloquentEvent`, que espera un `Model`. Registrar
-      `EloquentDataSource`, que hoy no se usa (las consultas SQL no llegan a Clockwork). Las cabeceras `X-Clockwork-*`
-      se envían con `header()` después de emitir la respuesta, así que sin buffer de salida (`output_buffering=0`) no
-      llegan y la extensión no ve la petición: añadirlas a la respuesta PSR antes de emitirla (middleware global). Al
-      abrir `/__clockwork/app`, Clockwork copia su web a `<proyecto>/clockwork/web`: decidir la ruta (¿`var/`?) o
-      servirla desde `vendor`.
-- [ ] 6. `composer.json` (`suggest`, `require-dev`, `conflict`; quitar `nyholm/psr7`, que no se usa, y pasar
-      `symfony/var-dumper` a `suggest`), job de CI que desinstala los plugins y corre los tests del núcleo, README
-      y las descripciones de `.claude/agents/*.md`, que aún presentan Twig, Eloquent, Clockwork y Whoops como núcleo.
+- [x] 5. `ClockworkProvider`, que se activa con `debug` en vez de con `env: local`. Nuevo `Router::wrap()` en el
+      núcleo: middleware que envuelve todo el router, así Clockwork añade sus cabeceras a la respuesta PSR antes de
+      emitirla (antes usaba `header()` tras emitir y sin buffer de salida no llegaban) y registra también 404, 405 y
+      500. Web en `/clockwork` servida desde `vendor` (antes `/__clockwork/app`, copiada al proyecto). Vistas de Twig
+      y consultas de Eloquent si sus providers están registrados; las consultas usan `illuminate/events` en vez del
+      puente casero a `league/event`, que se borró. Clockwork no activa los eventos de modelo.
+- [ ] 6. `composer.json` (`suggest`, `require-dev`, `conflict`; quitar `nyholm/psr7` y `league/event`, que no se
+      usan, y pasar `symfony/var-dumper` a `suggest`), job de CI que desinstala los plugins y corre los tests del
+      núcleo, README y las descripciones de `.claude/agents/*.md`, que aún presentan Twig, Eloquent, Clockwork y
+      Whoops como núcleo.
       La sección "Actualizar desde v1.0.3-alpha" debe recoger: ruta obligatoria en `Kernel` (1), `WhoopsProvider` (2),
       clave `debug` y errores 500 genéricos (2b), `TwigProvider`, el nuevo namespace de `EngineTemplate` y
       `Twig\Environment::class` en vez de `"twig"` (3), `EloquentProvider`, la ruta sqlite relativa al directorio
       de `config.yml` en vez de al directorio de trabajo y que el archivo sqlite ya no se crea solo, y que mysql usa
-      el conector de Laravel (`set names utf8mb4`, sus opciones PDO) (4), y lo que añada el paso 5.
+      el conector de Laravel (`set names utf8mb4`, sus opciones PDO) (4), `ClockworkProvider` con `debug`, la web en
+      `/clockwork` e `illuminate/events` para ver las consultas (5).
 
 ## Fase 3: features para APIs reales
 
@@ -103,7 +102,7 @@ y registrar su provider; el README tendrá una sección "Actualizar desde v1.0.3
 
 ## Calidad
 
-- [ ] Subir psalm de `errorLevel="7"` hacia 4–5: quedan 63 avisos de nivel info (tipos de retorno y de parámetros
+- [ ] Subir psalm de `errorLevel="7"` hacia 4–5: quedan 41 avisos de nivel info (tipos de retorno y de parámetros
       que faltan, etc.).
 
 ## Dependencias

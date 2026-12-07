@@ -1,0 +1,6 @@
+env: testing
+debug: true
+databases:
+  main:
+    driver: sqlite
+    database: ":memory:"

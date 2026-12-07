@@ -15,6 +15,7 @@ Microframework PHP, create to web applications with Touch
     - [Whoops](#whoops)
     - [Twig](#twig)
     - [Eloquent](#eloquent)
+    - [Clockwork](#clockwork)
   - [Ecosystem](#ecosystem)
     - [Routing](#routing)
     - [Middleware](#middleware)
@@ -33,8 +34,8 @@ env: local # required: local, testing or production
 ```
 
 `env` is required and must be one of `local`, `testing` or `production`; any other value (or a missing key)
-throws `BadStructBasicConfig`. Clockwork (debugger) is only activated when `env` is `local`. Error details and the
-optional Whoops plugin depend on the `debug` key instead, see [Errors](#errors) and [Plugins](#plugins).
+throws `BadStructBasicConfig`. Error details and the optional Whoops and Clockwork plugins depend on the `debug` key
+instead, see [Errors](#errors) and [Plugins](#plugins).
 
 ### 2. Create index.php file
 
@@ -289,6 +290,47 @@ Model::setEventDispatcher(new Dispatcher());
 
 If `illuminate/database` is not installed, the provider throws `MissingPackageException` when the application boots.
 
+### Clockwork
+Debugger. Install the package (as a dev dependency is fine) and add the provider before `Application::create()`:
+
+```bash
+composer require --dev itsgoingd/clockwork
+```
+
+```php
+use Touch\Plugin\Clockwork\ClockworkProvider;
+
+$kernel = new Kernel(dirname(__DIR__));
+$kernel->addProvider(new ClockworkProvider());
+$app = Application::create($kernel);
+```
+
+Like Whoops, it is only activated when `debug` is `true` (by default, only with `env: local`); otherwise nothing from
+Clockwork is loaded and the package is not needed, so a `composer install --no-dev` deploy keeps working with the
+provider in place.
+
+When active, open the web interface at `/clockwork` or use the Clockwork browser extension, which talks to the API at
+`/__clockwork/`. It records the request, the response, the controller, and the views rendered with Twig (if
+`TwigProvider` is registered). It also records the Eloquent queries if `EloquentProvider` is registered and you
+install `composer require --dev illuminate/events`. Responses that do not reach a controller are recorded too: 404, 405
+and 500 (it uses `$app->route()->wrap()`, see [Middleware](#middleware)). Model events are not enabled by Clockwork:
+if you set your own dispatcher with `Model::setEventDispatcher()`, it is reused to also record model actions.
+
+Options are those of Clockwork vanilla (`vendor/itsgoingd/clockwork/Clockwork/Support/Vanilla/config.php`), merged over
+`['enable' => true, 'register_helpers' => true, 'web' => ['enable' => '/clockwork', 'path' => false]]` (a shallow
+merge: passing `web` replaces the whole `web` default). For example, the requests are stored by default in
+`<project>/clockwork` (next to `vendor/`), which must not be reachable from the web: it holds headers and SQL. With a
+`public/` document root it is not; to store them elsewhere:
+
+```php
+$kernel->addProvider(new ClockworkProvider(['storage_files_path' => dirname(__DIR__) . '/var/clockwork']));
+```
+
+The `clock()` helper is registered, for example `clock('message')` adds a log line to the current request.
+
+Clockwork exposes the data of every request, including database queries and headers. Never enable `debug` in
+production.
+
 ## Ecosystem
 ### Routing
 Create your routing web applications
@@ -381,6 +423,16 @@ class AuthMiddleware implements MiddlewareInterface
 }
 
 // ApiKeyMiddleware is defined the same way, checking the X-API-KEY header instead
+```
+
+Global `middleware()` runs only when a route matches, and inside the error handler: it does not run on 404/405
+responses, and it does not see the final 500 response. To wrap the whole dispatch, use `wrap()`: it takes an instance,
+runs on every request (including 404 and 405) and outside the error handler, so it sees the final response, 500s
+included. Wrappers run in the order they are added (the first one is the outermost). This is how plugins such as
+Clockwork hook in.
+
+```php
+$app->route()->wrap(new AccessLogMiddleware());
 ```
 
 ```php

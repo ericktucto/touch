@@ -1,11 +1,9 @@
 <?php
 
-use Clockwork\Support\Vanilla\Clockwork;
 use Http\Factory\Guzzle\ResponseFactory;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Touch\Core\Factories\{
-    Clockwork as ClockworkFactory,
     Router as RouterFactory,
     ServerRequest as ServerRequestFactory,
     TouchStrategy as TouchStrategyFactory,
@@ -20,6 +18,5 @@ return [
     Router::class => factory([RouterFactory::class, "create"]),
     TouchStrategy::class => factory([TouchStrategyFactory::class, "create"]),
     ServerRequestInterface::class => factory([ServerRequestFactory::class, "create"]),
-    Clockwork::class => factory([ClockworkFactory::class, "create"]),
     "root" => fn() => __DIR__,
 ];

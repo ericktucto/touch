@@ -79,6 +79,15 @@ class CoreFixesTest extends TestCase
     }
 
     #[Test]
+    public function core_does_not_define_clockwork_without_its_provider(): void
+    {
+        $kernel = new Kernel('./tests/Integration/Fixtures/config.debug.yml');
+        $kernel->build();
+        $known = $kernel->getContainer()->getKnownEntryNames();
+        $this->assertNotContains(\Clockwork\Support\Vanilla\Clockwork::class, $known);
+    }
+
+    #[Test]
     public function missing_config_throws_with_path(): void
     {
         $kernel = new Kernel('./tests/Integration/Fixtures/nope/missing.yml');

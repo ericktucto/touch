@@ -474,3 +474,7 @@ composer.lock
 *.css.map
 *.sass.map
 *.scss.map
+
+##### Clockwork
+# Default storage of Clockwork vanilla (next to vendor/)
+/clockwork/

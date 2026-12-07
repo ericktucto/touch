@@ -13,6 +13,7 @@ use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use Throwable;
 
+/** @api */
 class Router extends LeagueRouter
 {
     private const string INVALID = 'Middleware must be a class name or an instance of ' . MiddlewareInterface::class;
@@ -22,32 +23,83 @@ class Router extends LeagueRouter
         return $this->routeCollector->getData();
     }
 
+    /** @var list<MiddlewareInterface> */
+    private array $wrappers = [];
+
+    /**
+     * Adds a middleware that wraps the whole dispatch. Unlike middleware(), it runs on every request, also when no
+     * route matches (404/405), and outside the error handler, so it sees the final response (500s included).
+     * Wrappers run in the order they are added: the first one is the outermost.
+     */
+    public function wrap(MiddlewareInterface $middleware): static
+    {
+        $this->wrappers[] = $middleware;
+        return $this;
+    }
+
     /**
      * league/route resolves middleware given as class names before its throwable handler is on the stack, so an
      * exception thrown while building one (e.g. a constructor that connects to a database) would skip it and reach
-     * the client with its message. Those exceptions go through the strategy's throwable handler too.
+     * the client with its message. Those exceptions go through the strategy's throwable handler too, as do the ones
+     * thrown by a wrapper: they become a response where they happen, so the wrappers outside it still get one.
      */
     #[Override]
     public function dispatch(ServerRequestInterface $request): ResponseInterface
     {
+        $next = fn(ServerRequestInterface $request): ResponseInterface => $this->dispatchRoutes($request);
+        foreach (array_reverse($this->wrappers) as $wrapper) {
+            $inner = $this->asHandler($next);
+            $next = function (ServerRequestInterface $request) use ($wrapper, $inner): ResponseInterface {
+                try {
+                    return $wrapper->process($request, $inner);
+                } catch (Throwable $exception) {
+                    return $this->handleThrowable($request, $exception);
+                }
+            };
+        }
+        return $next($request);
+    }
+
+    /** @param \Closure(ServerRequestInterface): ResponseInterface $next */
+    private function asHandler(\Closure $next): RequestHandlerInterface
+    {
+        return new class ($next) implements RequestHandlerInterface {
+            /** @param \Closure(ServerRequestInterface): ResponseInterface $next */
+            public function __construct(private readonly \Closure $next) {}
+
+            #[Override]
+            public function handle(ServerRequestInterface $request): ResponseInterface
+            {
+                return ($this->next)($request);
+            }
+        };
+    }
+
+    private function dispatchRoutes(ServerRequestInterface $request): ResponseInterface
+    {
         try {
             return parent::dispatch($request);
         } catch (Throwable $exception) {
-            $strategy = $this->getStrategy();
-            if ($strategy === null) {
-                throw $exception;
-            }
-            $rethrow = new class ($exception) implements RequestHandlerInterface {
-                public function __construct(private readonly Throwable $exception) {}
-
-                #[Override]
-                public function handle(ServerRequestInterface $request): ResponseInterface
-                {
-                    throw $this->exception;
-                }
-            };
-            return $strategy->getThrowableHandler()->process($request, $rethrow);
+            return $this->handleThrowable($request, $exception);
         }
+    }
+
+    private function handleThrowable(ServerRequestInterface $request, Throwable $exception): ResponseInterface
+    {
+        $strategy = $this->getStrategy();
+        if ($strategy === null) {
+            throw $exception;
+        }
+        $rethrow = new class ($exception) implements RequestHandlerInterface {
+            public function __construct(private readonly Throwable $exception) {}
+
+            #[Override]
+            public function handle(ServerRequestInterface $request): ResponseInterface
+            {
+                throw $this->exception;
+            }
+        };
+        return $strategy->getThrowableHandler()->process($request, $rethrow);
     }
 
     /**

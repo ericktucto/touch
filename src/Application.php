@@ -2,12 +2,10 @@
 
 namespace Touch;
 
-use Clockwork\Support\Vanilla\Clockwork;
 use DI\Container;
 use Lune\Http\Emitter\ResponseEmitter as Emitter;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
-use Touch\Core\Clockwork\DataSource\ApplicationDataSource;
 use Touch\Core\Contracts\TerminableProvider;
 use Touch\Core\Kernel;
 use Touch\Http\Router;
@@ -15,17 +13,11 @@ use Touch\Http\Router;
 class Application
 {
     protected Kernel $kernel;
-    protected Clockwork $clockwork;
 
     public function __construct(
         protected Router $router,
         protected ServerRequestInterface $server,
     ) {}
-
-    protected function isLocal(): bool
-    {
-        return $this->config("env") == "local";
-    }
 
     /**
      * @template T1
@@ -42,20 +34,6 @@ class Application
         };
     }
 
-    protected function createServicesToDevelopment(): void
-    {
-        if (!$this->isLocal()) {
-            return;
-        }
-        /** @var Clockwork $clockwork */
-        $clockwork = $this->getContainer()->get(Clockwork::class);
-        $this->clockwork = $clockwork;
-        $this->clockwork
-        ->addDataSource(
-            new ApplicationDataSource($this->router, $this->getContainer()),
-        );
-    }
-
     public static function create(Kernel $kernel): Application
     {
         $kernel->build();
@@ -64,7 +42,6 @@ class Application
         /** @var Application $app */
         $app = $kernel->getContainer()->make(Application::class);
         $app->kernel = $kernel;
-        $app->createServicesToDevelopment();
         return $app;
     }
 
@@ -99,10 +76,5 @@ class Application
         $response = $this->router->handle($this->server);
         (new Emitter())->emit($response);
         $this->terminate($this->server, $response);
-
-        // using clockwork
-        if ($this->isLocal()) {
-            $this->clockwork->requestProcessed();
-        }
     }
 }

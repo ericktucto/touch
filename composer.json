@@ -73,6 +73,7 @@
     "phpunit/phpunit": "^12",
     "friendsofphp/php-cs-fixer": "^3.94",
     "helmich/phpunit-json-assert": "^3.5",
+    "illuminate/events": "^10.0",
     "vimeo/psalm": "^6.16"
   }
 }

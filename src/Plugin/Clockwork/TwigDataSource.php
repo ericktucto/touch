@@ -1,6 +1,6 @@
 <?php
 
-namespace Touch\Core\Clockwork\DataSource;
+namespace Touch\Plugin\Clockwork;
 
 use Clockwork\DataSource\DataSource;
 use Clockwork\Request\Request;
@@ -9,7 +9,11 @@ use Twig\Environment;
 use Twig\Extension\ProfilerExtension;
 use Twig\Profiler\Profile;
 
-// Data source for Twig, provides rendered views
+/**
+ * Data source for Twig, provides rendered views.
+ *
+ * @internal
+ */
 class TwigDataSource extends DataSource
 {
     // Twig environment instance
