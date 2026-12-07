@@ -16,13 +16,13 @@ Sirve a tres propósitos a la vez, y cada decisión debe respetar los tres:
 | Hito | Objetivo | Estado |
 |---|---|---|
 | Fase 1 · `v1.0.3-alpha` | Núcleo estable para APIs JSON, con una CI que lo garantiza | Publicado |
-| Fase 2 | Núcleo mínimo: Eloquent, Twig, Clockwork y Whoops pasan a ser plugins | En curso |
+| Fase 2 · `v1.0.4-alpha` | Núcleo mínimo: Eloquent, Twig, Clockwork y Whoops como plugins | Lista, sin publicar |
 | Fase 3 | Features para APIs reales: validación, errores, 405, bodies de formulario | Pendiente |
 | Primera estable | API pública congelada y documentada, tras las fases 2 y 3 | Pendiente |
 
 ## Ahora
 
-Fase 2, paso 6: `composer.json`, CI sin plugins y README.
+Publicar `v1.0.4-alpha` (solo con confirmación) y empezar la Fase 3.
 
 ## Fase 2: núcleo mínimo con plugins
 
@@ -74,16 +74,11 @@ y registrar su provider; el README tendrá una sección "Actualizar desde v1.0.3
       500. Web en `/clockwork` servida desde `vendor` (antes `/__clockwork/app`, copiada al proyecto). Vistas de Twig
       y consultas de Eloquent si sus providers están registrados; las consultas usan `illuminate/events` en vez del
       puente casero a `league/event`, que se borró. Clockwork no activa los eventos de modelo.
-- [ ] 6. `composer.json` (`suggest`, `require-dev`, `conflict`; quitar `nyholm/psr7` y `league/event`, que no se
-      usan, y pasar `symfony/var-dumper` a `suggest`), job de CI que desinstala los plugins y corre los tests del
-      núcleo, README y las descripciones de `.claude/agents/*.md`, que aún presentan Twig, Eloquent, Clockwork y
-      Whoops como núcleo.
-      La sección "Actualizar desde v1.0.3-alpha" debe recoger: ruta obligatoria en `Kernel` (1), `WhoopsProvider` (2),
-      clave `debug` y errores 500 genéricos (2b), `TwigProvider`, el nuevo namespace de `EngineTemplate` y
-      `Twig\Environment::class` en vez de `"twig"` (3), `EloquentProvider`, la ruta sqlite relativa al directorio
-      de `config.yml` en vez de al directorio de trabajo y que el archivo sqlite ya no se crea solo, y que mysql usa
-      el conector de Laravel (`set names utf8mb4`, sus opciones PDO) (4), `ClockworkProvider` con `debug`, la web en
-      `/clockwork` e `illuminate/events` para ver las consultas (5).
+- [x] 6. `composer.json`: los paquetes de los plugins pasan a `require-dev` y `suggest`, con `conflict` para las
+      versiones probadas; fuera `nyholm/psr7`, `league/event` y `symfony/var-dumper` (este último a `suggest`). Los
+      tests se dividen en las suites `core` y `plugins`, y un job de CI quita los paquetes de los plugins y corre la
+      suite `core`. `requirePackage()` sugiere `--dev` para Whoops y Clockwork. README con la sección "Upgrading from
+      v1.0.3-alpha" y descripciones de `.claude/agents/*.md` al día.
 
 ## Fase 3: features para APIs reales
 
@@ -109,7 +104,7 @@ y registrar su provider; el README tendrá una sección "Actualizar desde v1.0.3
 
 - [ ] Pasar `illuminate/database` de la 10 (ya sin parches de seguridad) a una versión con soporte. Encaja con el
       plugin de Eloquent de la Fase 2.
-- [ ] Pasar `symfony/yaml` y `symfony/var-dumper` de la 6 a la 7.
+- [ ] Pasar `symfony/yaml` de la 6 a la 7.
 - [ ] Pasar `psr/http-message` a ^2.
 
 ## Decisiones pendientes

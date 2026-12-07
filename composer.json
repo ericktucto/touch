@@ -1,6 +1,6 @@
 {
   "name": "ericktucto/touch",
-  "description": "Microframework for web applications",
+  "description": "API-first PHP microframework with optional plugins for Twig, Eloquent, Whoops and Clockwork",
   "type": "library",
   "keywords": [
     "microframework",
@@ -51,20 +51,17 @@
   "require": {
     "php": "^8.4",
     "php-di/php-di": "^7.0",
-    "illuminate/database": "^10.10",
-    "filp/whoops": "^2.15",
-    "twig/twig": "^3.0",
-    "itsgoingd/clockwork": "^5.1",
-    "symfony/var-dumper": "^6.2",
     "guzzlehttp/psr7": "^2.5",
-    "league/event": "^3.0",
     "league/route": "^5.1",
     "symfony/yaml": "^6.2",
     "hassankhan/config": "^3.1",
     "lune/http-emitter": "^0.0",
     "vlucas/valitron": "^1.4",
-    "nyholm/psr7": "^1.8",
     "psr/http-message": "^1.1",
+    "psr/http-factory": "^1.0",
+    "psr/http-server-handler": "^1.0",
+    "psr/http-server-middleware": "^1.0",
+    "psr/container": "^1.1 || ^2.0",
     "http-interop/http-factory-guzzle": "^1.2.1"
   },
   "require-dev": {
@@ -74,6 +71,25 @@
     "friendsofphp/php-cs-fixer": "^3.94",
     "helmich/phpunit-json-assert": "^3.5",
     "illuminate/events": "^10.0",
-    "vimeo/psalm": "^6.16"
+    "vimeo/psalm": "^6.16",
+    "filp/whoops": "^2.15",
+    "twig/twig": "^3.0",
+    "illuminate/database": "^10.10",
+    "itsgoingd/clockwork": "^5.1"
+  },
+  "suggest": {
+    "twig/twig": "HTML templates with Touch\\Plugin\\Twig\\TwigProvider (^3.0)",
+    "illuminate/database": "Eloquent ORM with Touch\\Plugin\\Eloquent\\EloquentProvider (^10.10)",
+    "filp/whoops": "Error pages with Touch\\Plugin\\Whoops\\WhoopsProvider, as a dev dependency (^2.15)",
+    "itsgoingd/clockwork": "Debugger with Touch\\Plugin\\Clockwork\\ClockworkProvider, as a dev dependency (^5.1)",
+    "illuminate/events": "Eloquent queries in Clockwork, as a dev dependency (^10.0)",
+    "symfony/var-dumper": "dump() and dd() while developing"
+  },
+  "conflict": {
+    "twig/twig": "<3.0 || >=4.0",
+    "illuminate/database": "<10.10 || >=11.0",
+    "illuminate/events": "<10.0 || >=11.0",
+    "filp/whoops": "<2.15 || >=3.0",
+    "itsgoingd/clockwork": "<5.1 || >=6.0"
   }
 }

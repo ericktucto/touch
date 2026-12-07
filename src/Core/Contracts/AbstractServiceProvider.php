@@ -16,15 +16,18 @@ abstract class AbstractServiceProvider implements ServiceProvider
     /**
      * Fails fast when an optional package needed by this provider is not installed.
      *
+     * @param string $class   A class or interface of the package
+     * @param bool   $dev     Suggest `composer require --dev` (for development tools such as Whoops or Clockwork)
      * @throws MissingPackageException
      */
-    protected function requirePackage(string $class, string $package): void
+    protected function requirePackage(string $class, string $package, bool $dev = false): void
     {
         if (class_exists($class) || interface_exists($class)) {
             return;
         }
+        $command = $dev ? "composer require --dev {$package}" : "composer require {$package}";
         throw new MissingPackageException(
-            sprintf('%s requires %s. Install it with: composer require %s', static::class, $package, $package),
+            sprintf('%s requires %s. Install it with: %s', static::class, $package, $command),
         );
     }
 }

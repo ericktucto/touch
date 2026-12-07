@@ -10,15 +10,15 @@ use Touch\Exceptions\MissingPackageException;
 
 class RequirePackageTest extends TestCase
 {
-    private function kernelRequiring(string $class): Kernel
+    private function kernelRequiring(string $class, bool $dev = false): Kernel
     {
-        $provider = new class ($class) extends AbstractServiceProvider {
-            public function __construct(private string $class) {}
+        $provider = new class ($class, $dev) extends AbstractServiceProvider {
+            public function __construct(private string $class, private bool $dev) {}
 
             #[\Override]
             public function register(ContainerBuilder $builder): void
             {
-                $this->requirePackage($this->class, 'vendor/missing');
+                $this->requirePackage($this->class, 'vendor/missing', $this->dev);
             }
         };
         return (new Kernel(__DIR__ . '/Fixtures'))->addProvider($provider);
@@ -30,6 +30,14 @@ class RequirePackageTest extends TestCase
         $this->expectException(MissingPackageException::class);
         $this->expectExceptionMessageMatches('/composer require vendor\/missing/');
         $this->kernelRequiring('Touch\\Nope\\Missing')->build();
+    }
+
+    #[Test]
+    public function missing_dev_package_suggests_a_dev_install(): void
+    {
+        $this->expectException(MissingPackageException::class);
+        $this->expectExceptionMessageMatches('/composer require --dev vendor\/missing$/');
+        $this->kernelRequiring('Touch\\Nope\\Missing', dev: true)->build();
     }
 
     #[Test]

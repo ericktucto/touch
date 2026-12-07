@@ -50,3 +50,29 @@ jobs:
 
       - name: Run psalm
         run: ./vendor/bin/psalm --no-cache --output-format=github
+
+  # The core must work without the plugin packages (they are only in require-dev and suggest).
+  core-without-plugins:
+    runs-on: ubuntu-latest
+
+    name: Core without plugins
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+
+      - name: Install dependencies
+        run: composer install --prefer-dist --no-progress --no-interaction
+
+      - name: Remove plugin packages
+        run: >-
+          composer remove --dev --no-progress --no-interaction
+          filp/whoops twig/twig illuminate/database illuminate/events itsgoingd/clockwork
+
+      - name: Run core tests
+        run: ./vendor/bin/phpunit --testsuite core --testdox

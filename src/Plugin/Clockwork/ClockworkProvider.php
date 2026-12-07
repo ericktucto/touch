@@ -12,7 +12,6 @@ use Illuminate\Events\Dispatcher;
 use Psr\Container\ContainerInterface;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Touch\Core\Contracts\AbstractServiceProvider;
-use Touch\Exceptions\MissingPackageException;
 use Touch\Http\Router;
 use Twig\Environment;
 
@@ -59,7 +58,7 @@ class ClockworkProvider extends AbstractServiceProvider
             return;
         }
         // Checked here, not in register(): itsgoingd/clockwork is usually a dev dependency, missing in production.
-        $this->requirePackage(Clockwork::class, 'itsgoingd/clockwork');
+        $this->requirePackage(Clockwork::class, 'itsgoingd/clockwork', dev: true);
 
         /** @var Clockwork $clockwork */
         $clockwork = $container->get(Clockwork::class);
@@ -93,12 +92,8 @@ class ClockworkProvider extends AbstractServiceProvider
 
     private function hookEloquent(Clockwork $clockwork, ContainerInterface $container): void
     {
-        if (!class_exists(Dispatcher::class)) {
-            throw new MissingPackageException(
-                static::class . ' requires illuminate/events to see the Eloquent queries. '
-                . 'Install it with: composer require --dev illuminate/events',
-            );
-        }
+        // Needed to listen to the queries; illuminate/database does not install it.
+        $this->requirePackage(Dispatcher::class, 'illuminate/events', dev: true);
 
         /** @var Manager $manager */
         $manager = $container->get(Manager::class);

@@ -1,5 +1,6 @@
 # Touch
-Microframework PHP, create to web applications with Touch
+API-first PHP microframework. The core gives you a container, the configuration, a router and JSON errors; HTML
+templates, a database ORM and debugging tools are optional [plugins](#plugins).
 
 ## Table of contents
 
@@ -9,7 +10,7 @@ Microframework PHP, create to web applications with Touch
     - [2. Create index.php file](#2-create-indexphp-file)
     - [3. Optional config keys](#3-optional-config-keys)
   - [Errors](#errors)
-  - [Integrated Packages](#integrated-packages)
+  - [Packages](#packages)
   - [Service providers](#service-providers)
   - [Plugins](#plugins)
     - [Whoops](#whoops)
@@ -19,6 +20,7 @@ Microframework PHP, create to web applications with Touch
   - [Ecosystem](#ecosystem)
     - [Routing](#routing)
     - [Middleware](#middleware)
+  - [Upgrading from v1.0.3-alpha](#upgrading-from-v103-alpha)
 
 ## Install with Composer
 ```bash
@@ -113,13 +115,22 @@ $app->route()->get('/users/{id}', fn() => throw new BadRequestException('Invalid
 // 400 {"status_code":400,"reason_phrase":"Invalid id"}
 ```
 
-## Integrated packages
-  1. [PHP Dig][phpdi-doc] (dependency injection container)
-  2. [Routing by thephpleague][routing-doc] (use psr-7 and psr-15 to middleware)
-  3. [Eloquent][eloquent-doc] (ORM's Laravel)
-  4. [Twig][twig-doc] (engine template of Symfony)
-  5. [Clockwork][clockwork-doc] (debugger console)
-  6. [Valitron][valitron-doc] (validation data request)
+## Packages
+The core is built on:
+
+  1. [PHP-DI][phpdi-doc] (dependency injection container)
+  2. [league/route][routing-doc] (router, PSR-7 messages and PSR-15 middleware)
+  3. [Guzzle PSR-7][guzzle-psr7-doc] (HTTP messages)
+  4. [Valitron][valitron-doc] (request validation)
+
+Each [plugin](#plugins) needs its own package, which is not installed with Touch:
+
+| Plugin | Package | Purpose |
+|---|---|---|
+| [Whoops](#whoops) | [filp/whoops][whoops-doc] (dev) | Error pages |
+| [Twig](#twig) | [twig/twig][twig-doc] | HTML templates |
+| [Eloquent](#eloquent) | [illuminate/database][eloquent-doc] | Laravel's ORM |
+| [Clockwork](#clockwork) | [itsgoingd/clockwork][clockwork-doc] (dev) | Debugger |
 
 ## Service providers
 A service provider hooks into the kernel lifecycle. Extend `Touch\Core\Contracts\AbstractServiceProvider` and
@@ -311,10 +322,12 @@ provider in place.
 
 When active, open the web interface at `/clockwork` or use the Clockwork browser extension, which talks to the API at
 `/__clockwork/`. It records the request, the response, the controller, and the views rendered with Twig (if
-`TwigProvider` is registered). It also records the Eloquent queries if `EloquentProvider` is registered and you
-install `composer require --dev illuminate/events`. Responses that do not reach a controller are recorded too: 404, 405
-and 500 (it uses `$app->route()->wrap()`, see [Middleware](#middleware)). Model events are not enabled by Clockwork:
-if you set your own dispatcher with `Model::setEventDispatcher()`, it is reused to also record model actions.
+`TwigProvider` is registered) and the Eloquent queries (if `EloquentProvider` is registered). For the queries it
+needs `illuminate/events`, which `illuminate/database` does not install: with `EloquentProvider` and `debug` on,
+the application fails to boot until you run `composer require --dev illuminate/events`. Responses that do not reach
+a controller are recorded too: 404, 405 and 500 (it uses `$app->route()->wrap()`, see [Middleware](#middleware)).
+Model events are not enabled by Clockwork: if you set your own dispatcher with `Model::setEventDispatcher()`, it is
+reused to also record model actions.
 
 Options are those of Clockwork vanilla (`vendor/itsgoingd/clockwork/Clockwork/Support/Vanilla/config.php`), merged over
 `['enable' => true, 'register_helpers' => true, 'web' => ['enable' => '/clockwork', 'path' => false]]` (a shallow
@@ -333,7 +346,7 @@ production.
 
 ## Ecosystem
 ### Routing
-Create your routing web applications
+Routes map a method and a path to a handler: a closure, `[Controller::class, "method"]` or an invokable class.
 
 ```php
 <?php
@@ -354,10 +367,11 @@ class AuthController
     }
 }
 ```
-To more infor, you'll visit [docs][routing-doc] of The php league's Routing. But Touch have some interesed features.
+See the [league/route documentation][routing-doc] for everything the router can do. Touch adds a few helpers:
 
 #### Response class
-Routing always need a function return a variable that implements `Psr\Http\Message\ResponseInterface` ([see doc](https://route.thephpleague.com/5.x/usage/)). To make returning response, exists `Touch\Http\Response`
+A route handler returns a `Psr\Http\Message\ResponseInterface`
+([see doc](https://route.thephpleague.com/5.x/usage/)); `Touch\Http\Response` builds the common ones:
 
 ```php
 <?php
@@ -370,7 +384,8 @@ $app->route()->get("/api/v1/json", fn () => Response::json(["message" => "It's o
 $app->route()->get("/html", fn () => Response::html("<h3>My first app</h3>", 200));
 ```
 #### Grouping routes
-Routing can group routes ([see docs](https://route.thephpleague.com/5.x/routes/)), but you have `Touch\Http\Route` to group on class.
+Routes can be grouped ([see docs](https://route.thephpleague.com/5.x/routes/)); `Touch\Http\Route` lets you define
+a group in its own class.
 
 ```php
 <?php
@@ -458,7 +473,30 @@ $app->route()->group('/api/v2', new AdminRoutes, AuthMiddleware::class);
 $app->route()->group('/api/v3', new AdminRoutes, [AuthMiddleware::class, new ApiKeyMiddleware()]);
 ```
 
+## Upgrading from v1.0.3-alpha
+- `new Kernel()` needs the project directory (or the path of the config file): `new Kernel(dirname(__DIR__))`. It
+  no longer guesses it from the calling file.
+- Twig, Eloquent, Whoops and Clockwork are now plugins. Install the packages you use (`composer require twig/twig
+  illuminate/database`, `composer require --dev filp/whoops itsgoingd/clockwork`) and register their providers with
+  `$kernel->addProvider(...)` before `Application::create()`, see [Plugins](#plugins).
+- `Touch\Http\EngineTemplate` is now `Touch\Plugin\Twig\EngineTemplate`, and Twig is in the container as
+  `Twig\Environment::class` instead of `"twig"`.
+- Eloquent models now get their connection (before they had none). A relative sqlite `path` is relative to the
+  directory of `config.yml`, not to the working directory, and the file must exist. MySQL connections use Laravel's
+  connector, with `charset` `utf8mb4` by default.
+- Whoops and Clockwork are turned on by the new `debug` key instead of `env: local` (`debug` defaults to `true` only
+  with `env: local`). Clockwork's web interface moved from `/__clockwork/app` to `/clockwork`, and it needs
+  `illuminate/events` to show Eloquent queries.
+- An uncaught exception answers a generic `500` without its message, unless `debug` is on (see [Errors](#errors)).
+- The container no longer defines the `"whoops"` key nor `Illuminate\Contracts\Events\Dispatcher`, and the
+  internal classes `Touch\Core\Clockwork\*` and the Twig, Eloquent and Clockwork factories in
+  `Touch\Core\Factories` are gone.
+- `nyholm/psr7`, `league/event` and `symfony/var-dumper` are no longer installed with Touch: require them yourself if
+  your code uses them.
+
 [phpdi-doc]: https://php-di.org
+[guzzle-psr7-doc]: https://github.com/guzzle/psr7
+[whoops-doc]: https://github.com/filp/whoops
 [routing-doc]: https://route.thephpleague.com/
 [eloquent-doc]: https://packagist.org/packages/illuminate/database
 [twig-doc]: https://twig.symfony.com/

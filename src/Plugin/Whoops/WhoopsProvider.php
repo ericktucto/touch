@@ -33,7 +33,7 @@ class WhoopsProvider extends AbstractServiceProvider
             return;
         }
         // Checked here, not in register(): filp/whoops is usually a dev dependency, missing in production.
-        $this->requirePackage(Run::class, 'filp/whoops');
+        $this->requirePackage(Run::class, 'filp/whoops', dev: true);
         $container->get(Run::class)->register();
     }
 }
