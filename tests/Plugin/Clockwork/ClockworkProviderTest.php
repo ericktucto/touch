@@ -11,6 +11,8 @@ use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 use Psr\Http\Message\ResponseInterface;
 use RuntimeException;
 use Touch\Application;
@@ -58,6 +60,7 @@ class ClockworkProviderTest extends TestCase
     private function app(string $fixture, ServiceProvider ...$providers): Application
     {
         $kernel = new Kernel(__DIR__ . "/../Fixtures/{$fixture}.yml");
+        $kernel->getBuilder()->addDefinitions([LoggerInterface::class => new NullLogger()]);
         $kernel->addProvider(...$providers, ...[new ClockworkProvider([
             'storage_files_path' => $this->storage,
             'storage_expiration' => false,

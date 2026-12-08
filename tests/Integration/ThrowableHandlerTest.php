@@ -3,6 +3,7 @@
 namespace Touch\Tests\Integration;
 
 use GuzzleHttp\Psr7\ServerRequest;
+use League\Route\Http\Exception as HttpException;
 use League\Route\Http\Exception\BadRequestException;
 use League\Route\Http\Exception\MethodNotAllowedException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -15,11 +16,11 @@ use Touch\Tests\Integration\Fixtures\Middlewares\FailingConstructorMiddleware;
 
 class ThrowableHandlerTest extends TestCase
 {
-    private const GENERIC = '{"status_code":500,"reason_phrase":"Internal Server Error"}';
+    private const GENERIC = '{"type":"about:blank","title":"Internal Server Error","status":500}';
 
     private function request(string $fixture, string $path): ResponseInterface
     {
-        $app = Application::create(new Kernel("./tests/Integration/Fixtures/{$fixture}"));
+        $app = Application::create($this->quietKernel("./tests/Integration/Fixtures/{$fixture}"));
         $app->route()->get('/boom', function (): never {
             throw new RuntimeException('SQLSTATE secret');
         });
@@ -47,7 +48,7 @@ class ThrowableHandlerTest extends TestCase
         $this->assertSame(500, $response->getStatusCode());
         $this->assertSame('Internal Server Error', $response->getReasonPhrase());
         $this->assertSame(self::GENERIC, (string) $response->getBody());
-        $this->assertStringContainsString('application/json', $response->getHeaderLine('content-type'));
+        $this->assertSame('application/problem+json', $response->getHeaderLine('content-type'));
         $this->assertStringNotContainsString('secret', (string) $response->getBody());
         $this->assertStringNotContainsString('secret', $response->getReasonPhrase());
     }
@@ -59,7 +60,9 @@ class ThrowableHandlerTest extends TestCase
         $this->assertSame(500, $response->getStatusCode());
         $this->assertSame('Internal Server Error', $response->getReasonPhrase());
         $body = (string) $response->getBody();
-        $this->assertJsonValueEquals($body, '$.reason_phrase', 'Internal Server Error');
+        $this->assertJsonValueEquals($body, '$.title', 'Internal Server Error');
+        $this->assertJsonValueEquals($body, '$.status', 500);
+        $this->assertJsonValueEquals($body, '$.type', 'about:blank');
         $this->assertJsonValueEquals($body, '$.exception.class', 'RuntimeException');
         $this->assertJsonValueEquals($body, '$.exception.message', 'SQLSTATE secret');
         $data = json_decode($body, true);
@@ -71,13 +74,16 @@ class ThrowableHandlerTest extends TestCase
 
     #[Test]
     #[DataProvider('allFixtures')]
-    public function http_exceptions_keep_status_and_message(string $fixture): void
+    public function http_exceptions_keep_status_and_message_as_detail(string $fixture): void
     {
         $response = $this->request($fixture, '/bad');
         $this->assertSame(400, $response->getStatusCode());
         $body = (string) $response->getBody();
-        $this->assertJsonValueEquals($body, '$.reason_phrase', 'Invalid id');
-        $this->assertJsonValueEquals($body, '$.status_code', 400);
+        $this->assertSame('Bad Request', $response->getReasonPhrase());
+        $this->assertSame('application/problem+json', $response->getHeaderLine('content-type'));
+        $this->assertJsonValueEquals($body, '$.detail', 'Invalid id');
+        $this->assertJsonValueEquals($body, '$.title', 'Bad Request');
+        $this->assertJsonValueEquals($body, '$.status', 400);
     }
 
     #[Test]
@@ -86,13 +92,14 @@ class ThrowableHandlerTest extends TestCase
     {
         $response = $this->request($fixture, '/nope');
         $this->assertSame(404, $response->getStatusCode());
-        $this->assertSame('{"status_code":404,"reason_phrase":"Not Found"}', (string) $response->getBody());
+        $this->assertSame('{"type":"about:blank","title":"Not Found","status":404}', (string) $response->getBody());
+        $this->assertSame('application/problem+json', $response->getHeaderLine('content-type'));
     }
 
     #[Test]
     public function http_exception_with_invalid_utf8_still_answers_json(): void
     {
-        $app = Application::create(new Kernel('./tests/Integration/Fixtures/config.prod.yml'));
+        $app = Application::create($this->quietKernel('./tests/Integration/Fixtures/config.prod.yml'));
         $app->route()->get('/utf8', function (): never {
             throw new BadRequestException("bad \xB1 id");
         });
@@ -101,13 +108,14 @@ class ThrowableHandlerTest extends TestCase
 
         $this->assertSame(400, $response->getStatusCode());
         $this->assertJson((string) $response->getBody());
-        $this->assertJsonValueEquals((string) $response->getBody(), '$.status_code', 400);
+        $this->assertJsonValueEquals((string) $response->getBody(), '$.status', 400);
+        $this->assertSame('application/problem+json', $response->getHeaderLine('content-type'));
     }
 
     #[Test]
     public function http_exception_headers_are_kept(): void
     {
-        $app = Application::create(new Kernel('./tests/Integration/Fixtures/config.prod.yml'));
+        $app = Application::create($this->quietKernel('./tests/Integration/Fixtures/config.prod.yml'));
         $app->route()->get('/allow', function (): never {
             throw new MethodNotAllowedException(['GET', 'POST']);
         });
@@ -116,7 +124,38 @@ class ThrowableHandlerTest extends TestCase
 
         $this->assertSame(405, $response->getStatusCode());
         $this->assertSame('GET, POST', $response->getHeaderLine('Allow'));
-        $this->assertStringContainsString('application/json', $response->getHeaderLine('content-type'));
+        $this->assertSame('application/problem+json', $response->getHeaderLine('content-type'));
+    }
+
+    #[Test]
+    public function no_detail_or_exception_in_500_without_debug(): void
+    {
+        $data = json_decode((string) $this->request('config.prod.yml', '/boom')->getBody(), true);
+        $this->assertSame(['type', 'title', 'status'], array_keys($data));
+    }
+
+    #[Test]
+    public function members_order_with_debug(): void
+    {
+        $data = json_decode((string) $this->request('config.debug.yml', '/bad')->getBody(), true);
+        $this->assertSame(['type', 'title', 'status', 'detail'], array_keys($data));
+        $data = json_decode((string) $this->request('config.debug.yml', '/boom')->getBody(), true);
+        $this->assertSame(['type', 'title', 'status', 'exception'], array_keys($data));
+    }
+
+    #[Test]
+    public function exception_content_type_header_does_not_win(): void
+    {
+        $app = Application::create($this->quietKernel('./tests/Integration/Fixtures/config.prod.yml'));
+        $app->route()->get('/teapot', function (): never {
+            throw new HttpException(418, 'short', null, ['Content-Type' => 'text/html', 'X-Extra' => 'yes']);
+        });
+
+        $response = $app->handle(new ServerRequest('GET', '/teapot'));
+
+        $this->assertSame(418, $response->getStatusCode());
+        $this->assertSame(['application/problem+json'], $response->getHeader('Content-Type'));
+        $this->assertSame('yes', $response->getHeaderLine('X-Extra'));
     }
 
     public static function failingMiddleware(): array
@@ -141,7 +180,7 @@ class ThrowableHandlerTest extends TestCase
     #[DataProvider('failingMiddleware')]
     public function middleware_that_fails_to_build_gets_generic_500(string $path, callable $register): void
     {
-        $app = Application::create(new Kernel('./tests/Integration/Fixtures/config.prod.yml'));
+        $app = Application::create($this->quietKernel('./tests/Integration/Fixtures/config.prod.yml'));
         $register($app);
 
         $response = $app->handle(new ServerRequest('GET', $path));

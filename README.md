@@ -20,6 +20,7 @@ templates, a database ORM and debugging tools are optional [plugins](#plugins).
   - [Ecosystem](#ecosystem)
     - [Routing](#routing)
     - [Middleware](#middleware)
+  - [Upgrading from v1.0.4-alpha](#upgrading-from-v104-alpha)
   - [Upgrading from v1.0.3-alpha](#upgrading-from-v103-alpha)
 
 ## Install with Composer
@@ -82,18 +83,20 @@ databases:
 only with `env: local`. Never set it to `true` in production: it exposes exception details to clients.
 
 ## Errors
-An exception that is not caught in a route answers a generic JSON `500`; the exception message is never sent:
+Errors are answered as `application/problem+json` ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)). An exception
+that is not caught in a route answers a generic `500`; the exception message is never sent:
 
 ```json
-{"status_code":500,"reason_phrase":"Internal Server Error"}
+{"type":"about:blank","title":"Internal Server Error","status":500}
 ```
 
-With `debug` enabled the body adds an `exception` key with the class, message, file, line and trace:
+With `debug` enabled the body adds an `exception` member with the class, message, file, line and trace:
 
 ```json
 {
-  "status_code": 500,
-  "reason_phrase": "Internal Server Error",
+  "type": "about:blank",
+  "title": "Internal Server Error",
+  "status": 500,
   "exception": {
     "class": "RuntimeException",
     "message": "Something failed",
@@ -105,15 +108,38 @@ With `debug` enabled the body adds an `exception` key with the class, message, f
 ```
 
 HTTP exceptions from league/route (`NotFoundException`, `BadRequestException`...) and your own subclasses of
-`League\Route\Http\Exception` keep their status and their message, with or without `debug`. That message is meant
-for the client, so never put internal details in it:
+`League\Route\Http\Exception` keep their status and headers, with or without `debug`. Their message goes in `detail`
+(only when it adds something to `title`, so a plain 404 has no `detail`). That message is meant for the client, so
+never put internal details in it:
 
 ```php
 use League\Route\Http\Exception\BadRequestException;
 
 $app->route()->get('/users/{id}', fn() => throw new BadRequestException('Invalid id'));
-// 400 {"status_code":400,"reason_phrase":"Invalid id"}
+// 400 Content-Type: application/problem+json
+// {"type":"about:blank","title":"Bad Request","status":400,"detail":"Invalid id"}
 ```
+
+The status line always carries the standard phrase (`400 Bad Request`), never the exception message. The `404` and
+`405` the router generates go through the same handler.
+
+### Logging
+Every `500` is logged, with or without `debug`; `4xx` errors are not. Touch uses the `Psr\Log\LoggerInterface` of the
+container if there is one, and `error_log()` otherwise (stderr under FPM or Docker). To use your own logger, register
+it before creating the application (or in a service provider):
+
+```php
+use Psr\Log\LoggerInterface;
+
+$kernel = new Kernel(dirname(__DIR__));
+$kernel->getBuilder()->addDefinitions([
+    LoggerInterface::class => fn() => new MyLogger(), // Monolog, etc.
+]);
+$app = Application::create($kernel);
+```
+
+The record is `error` level, with the message `Uncaught <class>: <message>` and the exception in
+`$context['exception']`.
 
 ## Packages
 The core is built on:
@@ -371,7 +397,7 @@ A path that exists but not for the request's method answers `405` with an `Allow
 `HEAD` is answered by the `GET` route (PHP sends no body), and `OPTIONS` is answered automatically:
 
 ```text
-GET  /login  → 405  Allow: POST, OPTIONS     {"status_code":405,"reason_phrase":"Method Not Allowed"}
+GET  /login  → 405  Allow: POST, OPTIONS     problem+json body
 POST /       → 405  Allow: GET, HEAD, OPTIONS
 OPTIONS /    → 200  Allow: GET, HEAD, OPTIONS
 ```
@@ -481,6 +507,20 @@ $app->route()
 $app->route()->group('/api/v2', new AdminRoutes, AuthMiddleware::class);
 $app->route()->group('/api/v3', new AdminRoutes, [AuthMiddleware::class, new ApiKeyMiddleware()]);
 ```
+
+## Upgrading from v1.0.4-alpha
+- Errors are `application/problem+json` (RFC 9457) instead of league/route's own format, and that includes the `404`
+  and `405` of the router. Clients that read `status_code` or `reason_phrase` must read `status`, `title` and `detail`:
+
+  ```text
+  before  Content-Type: application/json
+          {"status_code":400,"reason_phrase":"Invalid id"}
+  after   Content-Type: application/problem+json
+          {"type":"about:blank","title":"Bad Request","status":400,"detail":"Invalid id"}
+  ```
+- The status line carries the standard phrase (`400 Bad Request`), no longer the exception message.
+- `500` responses are logged to the container's `Psr\Log\LoggerInterface` or, if there is none, to `error_log()`
+  (see [Errors](#errors)). `psr/log` is now a dependency.
 
 ## Upgrading from v1.0.3-alpha
 - `new Kernel()` needs the project directory (or the path of the config file): `new Kernel(dirname(__DIR__))`. It

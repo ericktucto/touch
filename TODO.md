@@ -26,20 +26,46 @@ Fase 3: features para APIs reales (sección siguiente).
 
 ## Fase 3: features para APIs reales
 
-- [ ] Validación integrada (sobre Valitron / `ValidRequest`) que responda 422 en JSON.
-- [ ] Manejo de errores: HTML mediante plugin (el plugin HTML aportará su propia estrategia, porque `TouchStrategy`
-      fuerza JSON en las respuestas que genera el router). Lo básico ya está desde el paso 2b de la Fase 2: 500
-      genérico sin filtrar el mensaje y detalle con `debug`, también para el middleware que falla al construirse.
-      Queda: registrar (log) las excepciones, porque hoy un 500 en producción no deja rastro; decidir el formato
-      definitivo (¿`application/problem+json`?). Whoops solo ve los errores de fuera del router (arranque, emisión,
-      `terminate`).
+**Objetivo:** que una API REST real se pueda escribir sin código de pegamento: errores estándar, bodies de cualquier
+tipo y validación con 422.
+
+### Decisiones
+
+1. **Errores en `application/problem+json` (RFC 9457)**, en vez del formato propio de league/route
+   (`status_code` / `reason_phrase`). Es el estándar que usan Symfony/API Platform y Spring, y los clientes ya lo
+   saben leer. `type` es `about:blank`, `title` la frase estándar del status (la misma de la línea de estado, que deja
+   de llevar el mensaje de la excepción) y `detail` el mensaje de las excepciones HTTP cuando aporta algo. Con
+   `debug`, el miembro de extensión `exception` lleva clase, mensaje, archivo, línea y traza. El 404 y el 405 del
+   router pasan por el mismo manejador, así hay un único sitio que da formato a los errores.
+2. **Log de los 500 con PSR-3 o `error_log()`.** Si el contenedor tiene un `Psr\Log\LoggerInterface` (Monolog,
+   Sentry...), se usa; si no, `error_log()` de PHP, que en FPM o Docker sale por stderr. Así un 500 siempre deja
+   rastro sin configurar nada. Los 4xx no se registran: son errores del cliente. `psr/log` (solo interfaces) entra en
+   `require`.
+3. **`Request::body()` devuelve un array**, igual para JSON que para formularios, como `getParsedBody()` de PSR-7,
+   Laravel y Symfony. Con un objeto, Valitron no puede validar campos anidados (`address.city` lanza un `Error` y
+   acaba en 500). Rompe `$request->body()->campo`; `body('campo')` sigue igual.
+4. **Errores en HTML, con el plugin HTML**, que aportará su propia estrategia (porque `TouchStrategy` fuerza JSON en
+   las respuestas que genera el router). Whoops solo ve los errores de fuera del router (arranque, emisión,
+   `terminate`).
+
+### Pasos
+
+Cada paso es un commit con `composer check` en verde. Los cambios que rompen compatibilidad (formato de errores y
+`body()`) van a la sección "Upgrading from v1.0.4-alpha" del README.
+
 - [x] 405 Method Not Allowed: ya funcionaba (league/route genera el status, el JSON y `Allow`); se borró el TODO de
       `Application::run()`. `TouchStrategy` completa `Allow` según el RFC 9110: añade `HEAD` cuando hay `GET`
       (FastRoute responde `HEAD` con la ruta `GET`) y `OPTIONS` en la respuesta automática a `OPTIONS`. Tests de punta
       a punta y sección en el README.
-- [ ] Bodies `application/x-www-form-urlencoded` y `multipart/form-data` en `Request`.
-- [ ] Middleware registrado por alias del contenedor (hoy solo se aceptan nombres de clase).
-- [ ] Sesiones, como plugin.
+- [x] 1. Errores en problem+json (decisión 1) y log de los 500 (decisión 2). `ThrowableHandler` da formato a todos
+      los errores (el 404 y el 405 del router lanzan desde `TouchStrategy`) y registra los 500 en el `LoggerInterface`
+      del contenedor o en `ErrorLogLogger` (`error_log()`); `psr/log` entra en `require`.
+- [ ] 2. Bodies `application/x-www-form-urlencoded` y `multipart/form-data` (también en PUT y PATCH, con
+      `request_parse_body()` de PHP 8.4), y `body()` como array (decisión 3).
+- [ ] 3. Validación integrada (sobre Valitron / `ValidRequest`) que responda 422 en problem+json, con los errores de
+      cada campo en el miembro `errors`.
+- [ ] 4. Middleware registrado por alias del contenedor (hoy solo se aceptan nombres de clase).
+- [ ] Sesiones, como plugin. Propuesta: sacarlo de la Fase 3, porque una API JSON suele usar tokens sin estado.
 
 ## Calidad
 

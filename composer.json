@@ -62,7 +62,8 @@
     "psr/http-server-handler": "^1.0",
     "psr/http-server-middleware": "^1.0",
     "psr/container": "^1.1 || ^2.0",
-    "http-interop/http-factory-guzzle": "^1.2.1"
+    "http-interop/http-factory-guzzle": "^1.2.1",
+    "psr/log": "^2.0 || ^3.0"
   },
   "require-dev": {
     "squizlabs/php_codesniffer": "^4.0",

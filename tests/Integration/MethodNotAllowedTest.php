@@ -44,8 +44,11 @@ class MethodNotAllowedTest extends TestCase
 
         $this->assertSame(405, $response->getStatusCode());
         $this->assertSame($allow, $response->getHeaderLine('Allow'));
-        $this->assertStringStartsWith('application/json', $response->getHeaderLine('Content-Type'));
-        $this->assertSame('{"status_code":405,"reason_phrase":"Method Not Allowed"}', (string) $response->getBody());
+        $this->assertStringStartsWith('application/problem+json', $response->getHeaderLine('Content-Type'));
+        $this->assertSame(
+            '{"type":"about:blank","title":"Method Not Allowed","status":405}',
+            (string) $response->getBody(),
+        );
     }
 
     #[Test]

@@ -8,19 +8,22 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface;
+use Psr\Log\LoggerInterface;
 use Throwable;
 
 /**
- * Turns uncaught exceptions into JSON responses. HTTP exceptions keep their status and message; anything else
- * becomes a generic 500 so internal details never leak, unless debug is enabled.
+ * Turns uncaught exceptions into application/problem+json responses (RFC 9457). HTTP exceptions keep their status,
+ * headers and message (as `detail`); anything else becomes a generic 500 so internal details never leak, unless debug
+ * is enabled (then the `exception` member is added). Only the 500s are logged.
  */
 class ThrowableHandler implements MiddlewareInterface
 {
-    private const string GENERIC_BODY = '{"status_code":500,"reason_phrase":"Internal Server Error"}';
+    private const string GENERIC_BODY = '{"type":"about:blank","title":"Internal Server Error","status":500}';
 
     public function __construct(
         private readonly ResponseFactoryInterface $responseFactory,
         private readonly bool $debug,
+        private readonly LoggerInterface $logger,
     ) {}
 
     #[\Override]
@@ -36,24 +39,36 @@ class ThrowableHandler implements MiddlewareInterface
     }
 
     /**
-     * Same response as HttpException::buildJsonResponse() (status, the exception's headers such as Allow, and its
-     * message), but encoded safely: league/route encodes without flags, and invalid UTF-8 in the message makes
-     * json_encode() return false and the body write throw a TypeError.
+     * The status line carries the standard phrase, never the exception message (it may hold anything and is not
+     * encoded for headers). Encoded safely: invalid UTF-8 in the message makes a plain json_encode() return false.
      */
     private function httpError(HttpException $exception): ResponseInterface
     {
         $status = $exception->getStatusCode();
-        $response = $this->responseFactory->createResponse($status, $exception->getMessage());
+        $response = $this->responseFactory->createResponse($status);
         foreach ($exception->getHeaders() as $name => $value) {
             $response = $response->withAddedHeader($name, $value);
         }
-        return $this->json($response, ['status_code' => $status, 'reason_phrase' => $exception->getMessage()]);
+        $body = $this->problem($response, $status);
+        $message = $exception->getMessage();
+        if ($message !== '' && $message !== ($body['title'] ?? null)) {
+            $body['detail'] = $message;
+        }
+        return $this->json($response, $body);
     }
 
     private function internalError(Throwable $exception): ResponseInterface
     {
-        $reason = 'Internal Server Error';
-        $body = ['status_code' => 500, 'reason_phrase' => $reason];
+        try {
+            $this->logger->error(
+                sprintf('Uncaught %s: %s', $exception::class, $exception->getMessage()),
+                ['exception' => $exception],
+            );
+        } catch (Throwable) {
+            // A broken logger must not change the response.
+        }
+        $response = $this->responseFactory->createResponse(500);
+        $body = $this->problem($response, 500);
         if ($this->debug) {
             $body['exception'] = [
                 'class' => $exception::class,
@@ -63,13 +78,26 @@ class ThrowableHandler implements MiddlewareInterface
                 'trace' => explode("\n", $exception->getTraceAsString()),
             ];
         }
-        return $this->json($this->responseFactory->createResponse(500, $reason), $body);
+        return $this->json($response, $body);
     }
 
+    /** @return array<string, mixed> */
+    private function problem(ResponseInterface $response, int $status): array
+    {
+        $title = $response->getReasonPhrase();
+        $body = ['type' => 'about:blank'];
+        if ($title !== '') {
+            $body['title'] = $title;
+        }
+        $body['status'] = $status;
+        return $body;
+    }
+
+    /** @param array<string, mixed> $body */
     private function json(ResponseInterface $response, array $body): ResponseInterface
     {
         $json = json_encode($body, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
         $response->getBody()->write($json !== false ? $json : self::GENERIC_BODY);
-        return $response->withHeader('content-type', 'application/json');
+        return $response->withHeader('content-type', 'application/problem+json');
     }
 }

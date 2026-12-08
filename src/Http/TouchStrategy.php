@@ -3,25 +3,45 @@
 namespace Touch\Http;
 
 use League\Route\Http\Exception\MethodNotAllowedException;
+use League\Route\Http\Exception\NotFoundException;
 use League\Route\Strategy\JsonStrategy;
 use Psr\Http\Message\ResponseFactoryInterface;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
+use Psr\Http\Server\RequestHandlerInterface;
+use Psr\Log\LoggerInterface;
+use Throwable;
+use Touch\Log\ErrorLogLogger;
 
 /** @api */
 class TouchStrategy extends JsonStrategy
 {
+    protected LoggerInterface $logger;
+
     public function __construct(
         ResponseFactoryInterface $responseFactory,
         protected bool $debug = false,
         int $jsonFlags = 0,
+        ?LoggerInterface $logger = null,
     ) {
         parent::__construct($responseFactory, $jsonFlags);
+        $this->logger = $logger ?? new ErrorLogLogger();
     }
 
     #[\Override]
     public function getThrowableHandler(): MiddlewareInterface
     {
-        return new ThrowableHandler($this->responseFactory, $this->debug);
+        return new ThrowableHandler($this->responseFactory, $this->debug, $this->logger);
+    }
+
+    /**
+     * Throws instead of building the response, so ThrowableHandler is the only place that formats errors.
+     */
+    #[\Override]
+    public function getNotFoundDecorator(NotFoundException $exception): MiddlewareInterface
+    {
+        return self::throwThrowableMiddleware($exception);
     }
 
     /**
@@ -31,7 +51,22 @@ class TouchStrategy extends JsonStrategy
     public function getMethodNotAllowedDecorator(MethodNotAllowedException $exception): MiddlewareInterface
     {
         $allowed = explode(', ', $exception->getHeaders()['Allow'] ?? '');
-        return parent::getMethodNotAllowedDecorator(new MethodNotAllowedException(self::allowed($allowed)));
+        return self::throwThrowableMiddleware(new MethodNotAllowedException(self::allowed($allowed)));
+    }
+
+    private static function throwThrowableMiddleware(Throwable $error): MiddlewareInterface
+    {
+        return new class ($error) implements MiddlewareInterface {
+            public function __construct(private readonly Throwable $error) {}
+
+            #[\Override]
+            public function process(
+                ServerRequestInterface $request,
+                RequestHandlerInterface $handler,
+            ): ResponseInterface {
+                throw $this->error;
+            }
+        };
     }
 
     #[\Override]

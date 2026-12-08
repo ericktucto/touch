@@ -16,11 +16,11 @@ use Touch\Core\Kernel;
 
 class RouterWrapTest extends TestCase
 {
-    private const GENERIC = '{"status_code":500,"reason_phrase":"Internal Server Error"}';
+    private const GENERIC = '{"type":"about:blank","title":"Internal Server Error","status":500}';
 
     private function app(): Application
     {
-        $app = Application::create(new Kernel('./tests/Integration/Fixtures/config.prod.yml'));
+        $app = Application::create($this->quietKernel('./tests/Integration/Fixtures/config.prod.yml'));
         $app->route()->get('/ok', fn() => ['ok' => true]);
         $app->route()->get('/boom', function (): never {
             throw new RuntimeException('SQLSTATE secret');
