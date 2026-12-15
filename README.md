@@ -121,7 +121,8 @@ $app->route()->get('/users/{id}', fn() => throw new BadRequestException('Invalid
 ```
 
 The status line always carries the standard phrase (`400 Bad Request`), never the exception message. The `404` and
-`405` the router generates go through the same handler.
+`405` the router generates go through the same handler. Invalid input answers `422` with an `errors` member, see
+[Validation](#validation).
 
 ### Logging
 Every `500` is logged, with or without `debug`; `4xx` errors are not. Touch uses the `Psr\Log\LoggerInterface` of the
@@ -405,7 +406,8 @@ OPTIONS /    → 200  Allow: GET, HEAD, OPTIONS
 See the [league/route documentation][routing-doc] for everything the router can do. Touch adds a few helpers:
 
 #### Request class
-A handler receives a PSR-7 request; type the parameter as `Touch\Http\Request` to get `query()` and `body()`:
+A handler receives a PSR-7 request; type the parameter as `Touch\Http\Request` to get `query()`, `body()` and
+[`validate()`](#validation):
 
 ```php
 <?php
@@ -449,6 +451,74 @@ $app->route()->post("/avatar", function (Request $request) {
 
 Never use the client's file name (`getClientFilename()`) or media type to store the file, and keep uploads out of the
 public directory: a client could upload a `.php` file and run it.
+
+#### Validation
+`$request->validate()` checks the body with [Valitron][valitron-doc] rules, in the format of its `mapFieldRules()`: a
+list of rules for each field, where a rule is a name or an array `[name, argument, ...]`. It returns the validated
+data, or answers `422` when something is not valid:
+
+```php
+<?php
+// code ...
+$app->route()->post("/users", function (Request $request) {
+    $data = $request->validate([
+        "email" => ["required", "email"],
+        "age" => ["integer", ["min", 18]],
+        "address.city" => ["required"],  // a nested value
+        "tags.*" => [["lengthMax", 20]], // every item of a list
+    ]);
+
+    return Response::json($data, 201);
+});
+```
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Entity",
+  "status": 422,
+  "errors": {
+    "email": ["Email is not a valid email address"],
+    "age": ["Age must be at least 18"]
+  }
+}
+```
+
+`errors` has the messages of every value that failed, with its position in a list (`tags.1`). See the
+[list of Valitron rules][valitron-rules]. To use your own text, add `"message"` to the rule:
+`"email" => [["required", "message" => "Tell us your email"], "email"]`.
+
+`validate()` returns only the fields that have rules, so `$data` above never holds an `is_admin` the client added
+(mass assignment). A rule for a whole object (`address`) returns it as it arrived: give rules to its parts instead. A
+field with rules that did not arrive is missing from the result, and an explicit `null` is kept.
+Rules for a field and for a part of it (`address` and `address.city`) keep only the part; the rest of `address` is
+dropped. Values keep the type they arrived with: a number in a query string is still a string.
+
+To validate something else pass it as the second argument, for example the query string:
+
+```php
+<?php
+// code ...
+$params = $request->validate(["q" => ["required"], "page" => ["integer", ["min", 1]]], $request->query());
+```
+
+An array sent where a rule expects text (`{"name": ["x"]}` for `alpha`) is a validation error (`Name is invalid`), not a
+`500`, and so is text where `address.city` or `tags.*` need an object or a list. A `*` rule checks the items that
+arrived; to require the list itself add a rule for it: `"tags" => ["required", "array"]`. An unknown rule, or an error inside a rule you added with `Validator::addRule()`, is a bug in your code and
+answers `500`.
+
+For checks that need your application, like an email that is already registered, throw `ValidationException` yourself
+with the same shape of `errors`; the optional message goes in `detail`:
+
+```php
+<?php
+// code ...
+use Touch\Http\ValidationException;
+
+if ($users->exists($data["email"])) {
+    throw new ValidationException(["email" => ["This email is already registered"]]);
+}
+```
 
 #### Response class
 A route handler returns a `Psr\Http\Message\ResponseInterface`
@@ -573,6 +643,9 @@ $app->route()->group('/api/v3', new AdminRoutes, [AuthMiddleware::class, new Api
   `PUT` and `PATCH` too) and `body()` returns their fields, so a client that sends JSON with a form `Content-Type`
   must send `Content-Type: application/json` instead. `curl -d '{"a":1}'` without `-H` sends the urlencoded one, and
   `body()` used to decode it as JSON anyway. See [Request class](#request-class).
+- A class that extends `Touch\Http\Request` and uses the `ValidRequest` trait no longer loads, because `Request` has
+  its own public `validate()`: remove the trait and use [that method](#validation). The trait works as before in any
+  other class, such as a controller.
 
 ## Upgrading from v1.0.3-alpha
 - `new Kernel()` needs the project directory (or the path of the config file): `new Kernel(dirname(__DIR__))`. It
@@ -603,3 +676,4 @@ $app->route()->group('/api/v3', new AdminRoutes, [AuthMiddleware::class, new Api
 [twig-doc]: https://twig.symfony.com/
 [clockwork-doc]: https://underground.works/clockwork/
 [valitron-doc]: https://github.com/vlucas/valitron
+[valitron-rules]: https://github.com/vlucas/valitron#built-in-validation-rules

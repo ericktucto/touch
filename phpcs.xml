@@ -20,6 +20,8 @@
         <exclude name="Squiz.WhiteSpace.ScopeClosingBrace.ContentBefore"/>
         <exclude name="Squiz.Functions.MultiLineFunctionDeclaration.BraceOnSameLine"/>
         <exclude name="PSR2.Classes.ClassDeclaration.OpenBraceNewLine"/>
+        <!-- PER-CS writes `catch (A|B $e)` without spaces. php-cs-fixer checks the spacing of every operator. -->
+        <exclude name="PSR12.Operators.OperatorSpacing"/>
     </rule>
 
     <!-- Tests use snake_case method names by project convention. -->

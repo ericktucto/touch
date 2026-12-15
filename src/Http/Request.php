@@ -36,6 +36,21 @@ class Request extends ServerRequest implements ServerRequestInterface
     }
 
     /**
+     * Validates the data of the request (the body by default, or the array given, such as `$request->query()`) with
+     * Valitron rules in the format of `mapFieldRules()`: field => list of rules. Fields accept `a.b` for nested values
+     * and `a.*.b` for each item of a list. Returns only the fields that have rules.
+     *
+     * @param array<string, mixed> $rules
+     * @param array<array-key, mixed>|null $data
+     * @return array<array-key, mixed>
+     * @throws ValidationException With a 422 and the errors of every field when something is not valid
+     */
+    public function validate(array $rules, ?array $data = null): array
+    {
+        return (new InputValidator($rules))->validate($data ?? $this->body());
+    }
+
+    /**
      * @return array<array-key, mixed>
      */
     private function bodyData(): array

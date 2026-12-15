@@ -13,8 +13,9 @@ use Throwable;
 
 /**
  * Turns uncaught exceptions into application/problem+json responses (RFC 9457). HTTP exceptions keep their status,
- * headers and message (as `detail`); anything else becomes a generic 500 so internal details never leak, unless debug
- * is enabled (then the `exception` member is added). Only the 500s are logged.
+ * headers and message (as `detail`); a ValidationException also adds the `errors` member, always a JSON object, after
+ * `detail`. Anything else becomes a generic 500 so internal details never leak, unless debug is enabled (then the
+ * `exception` member is added). Only the 500s are logged.
  */
 class ThrowableHandler implements MiddlewareInterface
 {
@@ -53,6 +54,9 @@ class ThrowableHandler implements MiddlewareInterface
         $message = $exception->getMessage();
         if ($message !== '' && $message !== ($body['title'] ?? null)) {
             $body['detail'] = $message;
+        }
+        if ($exception instanceof ValidationException) {
+            $body['errors'] = (object) $exception->errors();
         }
         return $this->json($response, $body);
     }

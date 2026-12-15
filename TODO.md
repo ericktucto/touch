@@ -64,8 +64,11 @@ Cada paso es un commit con `composer check` en verde. Los cambios que rompen com
       `request_parse_body()` de PHP 8.4), y `body()` como array (decisión 3). La factory de `ServerRequest` parsea el
       formulario antes de leer `php://input`; `body()` usa el parsed body y, si está vacío, el JSON. Tests de punta a
       punta con el servidor embebido de PHP.
-- [ ] 3. Validación integrada (sobre Valitron / `ValidRequest`) que responda 422 en problem+json, con los errores de
-      cada campo en el miembro `errors`.
+- [x] 3. Validación integrada (sobre Valitron / `ValidRequest`) que responda 422 en problem+json, con los errores de
+      cada campo en el miembro `errors`. `Request::validate()` (clase `InputValidator`) devuelve solo los campos con
+      reglas y lanza `ValidationException` (pública, también para lanzarla a mano); un array donde la regla espera
+      texto es un 422, no un 500. El `*` se expande a los elementos que llegaron (`items.0.price`), porque el de
+      Valitron se salta los valores `0`, `''` y `false` de una lista.
 - [ ] 4. Middleware registrado por alias del contenedor (hoy solo se aceptan nombres de clase).
 - [ ] 5. Responder 400 cuando Guzzle rechaza la petición al crearla (p. ej. una cabecera con un byte de control): hoy
       la excepción sale de `Application::create()`, fuera del router, y el cliente recibe un 500 vacío.
