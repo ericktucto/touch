@@ -60,11 +60,15 @@ Cada paso es un commit con `composer check` en verde. Los cambios que rompen com
 - [x] 1. Errores en problem+json (decisión 1) y log de los 500 (decisión 2). `ThrowableHandler` da formato a todos
       los errores (el 404 y el 405 del router lanzan desde `TouchStrategy`) y registra los 500 en el `LoggerInterface`
       del contenedor o en `ErrorLogLogger` (`error_log()`); `psr/log` entra en `require`.
-- [ ] 2. Bodies `application/x-www-form-urlencoded` y `multipart/form-data` (también en PUT y PATCH, con
-      `request_parse_body()` de PHP 8.4), y `body()` como array (decisión 3).
+- [x] 2. Bodies `application/x-www-form-urlencoded` y `multipart/form-data` (también en PUT y PATCH, con
+      `request_parse_body()` de PHP 8.4), y `body()` como array (decisión 3). La factory de `ServerRequest` parsea el
+      formulario antes de leer `php://input`; `body()` usa el parsed body y, si está vacío, el JSON. Tests de punta a
+      punta con el servidor embebido de PHP.
 - [ ] 3. Validación integrada (sobre Valitron / `ValidRequest`) que responda 422 en problem+json, con los errores de
       cada campo en el miembro `errors`.
 - [ ] 4. Middleware registrado por alias del contenedor (hoy solo se aceptan nombres de clase).
+- [ ] 5. Responder 400 cuando Guzzle rechaza la petición al crearla (p. ej. una cabecera con un byte de control): hoy
+      la excepción sale de `Application::create()`, fuera del router, y el cliente recibe un 500 vacío.
 - [ ] Sesiones, como plugin. Propuesta: sacarlo de la Fase 3, porque una API JSON suele usar tokens sin estado.
 
 ## Calidad

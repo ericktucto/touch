@@ -10,7 +10,6 @@ use Psr\Container\ContainerInterface;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
-use stdClass;
 use Touch\Application;
 use Touch\Core\Contracts\AbstractServiceProvider;
 use Touch\Core\Contracts\TerminableProvider;
@@ -56,8 +55,8 @@ class CoreFixesTest extends TestCase
         $request = new Request('POST', '/', [], '{"name":"erick"}');
         $this->assertSame('erick', $request->body('name'));
         $this->assertSame('erick', $request->body('name'));
-        $this->assertInstanceOf(stdClass::class, $request->body());
-        $this->assertSame('erick', $request->body()->name);
+        $this->assertSame(['name' => 'erick'], $request->body());
+        $this->assertSame('erick', $request->body()['name']);
         $this->assertSame('x', $request->body('missing', 'x'));
     }
 
@@ -65,7 +64,7 @@ class CoreFixesTest extends TestCase
     public function body_not_json_returns_default(): void
     {
         $request = new Request('POST', '/', [], 'not json');
-        $this->assertEquals(new stdClass(), $request->body());
+        $this->assertSame([], $request->body());
         $this->assertSame('d', $request->body('a', 'd'));
     }
 

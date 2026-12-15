@@ -404,6 +404,52 @@ OPTIONS /    → 200  Allow: GET, HEAD, OPTIONS
 
 See the [league/route documentation][routing-doc] for everything the router can do. Touch adds a few helpers:
 
+#### Request class
+A handler receives a PSR-7 request; type the parameter as `Touch\Http\Request` to get `query()` and `body()`:
+
+```php
+<?php
+// code ...
+use Touch\Http\Request;
+use Touch\Http\Response;
+
+$app->route()->put("/users/{id:number}", function (Request $request, array $args) {
+    $request->query("page");           // ?page=2, or null; the second argument is the default value
+    $request->body();                  // every field sent by the client, as an array
+    $request->body("name");            // one field, or null when it is missing
+    $request->body("role", "user");    // ...or the default value
+    $request->body("address")["city"]; // nested values are arrays too
+
+    return Response::json(["id" => $args["id"], "name" => $request->body("name")]);
+});
+```
+
+`body()` gives the same array for a JSON body and for an HTML form (`application/x-www-form-urlencoded` or
+`multipart/form-data`), in `POST`, `PUT`, `PATCH` and any other method (PHP only parses forms by itself in `POST`;
+Touch uses `request_parse_body()` for the rest). A body that is neither JSON nor a form, and a malformed form,
+give `[]`. Files of a `multipart/form-data` body come from PSR-7's `getUploadedFiles()`:
+
+```php
+<?php
+// code ...
+use League\Route\Http\Exception\BadRequestException;
+use Psr\Http\Message\UploadedFileInterface;
+
+$app->route()->post("/avatar", function (Request $request) {
+    $avatar = $request->getUploadedFiles()["avatar"] ?? null;
+    if (!$avatar instanceof UploadedFileInterface || $avatar->getError() !== UPLOAD_ERR_OK) {
+        throw new BadRequestException("The avatar file is missing");
+    }
+    $name = bin2hex(random_bytes(16));
+    $avatar->moveTo("/var/app/uploads/" . $name);
+
+    return Response::json(["id" => $name], 201);
+});
+```
+
+Never use the client's file name (`getClientFilename()`) or media type to store the file, and keep uploads out of the
+public directory: a client could upload a `.php` file and run it.
+
 #### Response class
 A route handler returns a `Psr\Http\Message\ResponseInterface`
 ([see doc](https://route.thephpleague.com/5.x/usage/)); `Touch\Http\Response` builds the common ones:
@@ -521,6 +567,12 @@ $app->route()->group('/api/v3', new AdminRoutes, [AuthMiddleware::class, new Api
 - The status line carries the standard phrase (`400 Bad Request`), no longer the exception message.
 - `500` responses are logged to the container's `Psr\Log\LoggerInterface` or, if there is none, to `error_log()`
   (see [Errors](#errors)). `psr/log` is now a dependency.
+- `Request::body()` returns an array, not an object: `$request->body()->name` becomes `$request->body('name')` (or
+  `$request->body()['name']`), and nested JSON objects are arrays too. `body('name')` works as before.
+- Form bodies are read as forms. `application/x-www-form-urlencoded` and `multipart/form-data` bodies are parsed (in
+  `PUT` and `PATCH` too) and `body()` returns their fields, so a client that sends JSON with a form `Content-Type`
+  must send `Content-Type: application/json` instead. `curl -d '{"a":1}'` without `-H` sends the urlencoded one, and
+  `body()` used to decode it as JSON anyway. See [Request class](#request-class).
 
 ## Upgrading from v1.0.3-alpha
 - `new Kernel()` needs the project directory (or the path of the config file): `new Kernel(dirname(__DIR__))`. It
