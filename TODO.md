@@ -69,7 +69,9 @@ Cada paso es un commit con `composer check` en verde. Los cambios que rompen com
       reglas y lanza `ValidationException` (pública, también para lanzarla a mano); un array donde la regla espera
       texto es un 422, no un 500. El `*` se expande a los elementos que llegaron (`items.0.price`), porque el de
       Valitron se salta los valores `0`, `''` y `false` de una lista.
-- [ ] 4. Middleware registrado por alias del contenedor (hoy solo se aceptan nombres de clase).
+- [x] 4. Middleware registrado por alias del contenedor, además de por nombre de clase. El alias se comprueba al
+      registrarlo (`Router` llega al contenedor por la estrategia), así que un nombre mal escrito falla ahí y no en la
+      primera petición; el error dice qué nombre era.
 - [ ] 5. Responder 400 cuando Guzzle rechaza la petición al crearla (p. ej. una cabecera con un byte de control): hoy
       la excepción sale de `Application::create()`, fuera del router, y el cliente recibe un 500 vacío.
 - [ ] Sesiones, como plugin. Propuesta: sacarlo de la Fase 3, porque una API JSON suele usar tokens sin estado.

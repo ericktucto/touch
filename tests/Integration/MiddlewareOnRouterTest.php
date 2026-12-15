@@ -332,6 +332,75 @@ class MiddlewareOnRouterTest extends TestCase
         $app->route()->middleware([AuthMiddleware::class, $class]);
     }
 
+    private function appWithAlias(): Application
+    {
+        $kernel = $this->quietKernel('./tests/Integration/Fixtures/config.yml');
+        $kernel->getBuilder()->addDefinitions([
+            'auth' => fn() => new AuthMiddleware(),
+            'broken' => fn() => new stdClass(),
+        ]);
+        return Application::create($kernel);
+    }
+
+    /**
+     * @return array<string, array{callable(Application): mixed}>
+     */
+    public static function waysToUseAnAlias(): array
+    {
+        $handler = fn() => Response::json(['message' => 'x']);
+        $routes = fn(RouteGroup $g) => $g->get('/x', $handler);
+        return [
+            'global' => [function (Application $app) use ($routes): void {
+                $app->route()->middleware('auth');
+                $app->route()->group('/g', $routes);
+            }],
+            'global array' => [function (Application $app) use ($routes): void {
+                $app->route()->middleware([TraceFirst::class, 'auth']);
+                $app->route()->group('/g', $routes);
+            }],
+            'group parameter' => [fn(Application $app) => $app->route()->group('/g', $routes, 'auth')],
+            'group array' => [
+                fn(Application $app) => $app->route()->group('/g', $routes, ['auth', new TraceSecond()]),
+            ],
+            'group lazyMiddleware' => [
+                fn(Application $app) => $app->route()->group('/g', $routes)->lazyMiddleware('auth'),
+            ],
+            'route lazyMiddleware' => [
+                fn(Application $app) => $app->route()->get('/g/x', $handler)->lazyMiddleware('auth'),
+            ],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('waysToUseAnAlias')]
+    public function middleware_can_be_a_container_alias(callable $register): void
+    {
+        $app = $this->appWithAlias();
+        $register($app);
+
+        $this->assertSame(401, $app->handle(new ServerRequest('GET', '/g/x'))->getStatusCode());
+        $response = $app->handle(new ServerRequest('GET', '/g/x', ['Authorization' => 'x']));
+        $this->assertSame(200, $response->getStatusCode());
+    }
+
+    #[Test]
+    public function an_alias_that_is_not_a_middleware_is_a_500_and_never_skipped(): void
+    {
+        $app = $this->appWithAlias();
+        $app->route()->middleware('broken');
+        $app->route()->get('/x', fn() => Response::json(['message' => 'x']));
+
+        $this->assertSame(500, $app->handle(new ServerRequest('GET', '/x'))->getStatusCode());
+    }
+
+    #[Test]
+    public function the_registration_error_names_the_middleware(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("got 'atuh'");
+        $this->appWithAlias()->route()->middleware('atuh');
+    }
+
     #[Test]
     public function middleware_with_constructor_dependency_global(): void
     {

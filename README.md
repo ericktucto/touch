@@ -562,10 +562,11 @@ class AdminRoutes extends Route
 
 ### Middleware
 Touch accepts [PSR-15](https://www.php-fig.org/psr/psr-15/) middleware (`Psr\Http\Server\MiddlewareInterface`).
-Globally and in the third parameter of `group()` you can pass an instance or a class name. On routes and chained groups
-you pass an instance, or use `lazyMiddleware()` for a class name. Class names are resolved with the container when the
-request is dispatched, but they are validated when registered: a class that does not exist or does not implement
-`MiddlewareInterface` throws `InvalidArgumentException` immediately (container aliases are not accepted).
+Globally and in the third parameter of `group()` you can pass an instance, a class name or a
+[container alias](#middleware-by-alias). On routes and chained groups you pass an instance, or use `lazyMiddleware()`
+for a class name or an alias. Names are resolved with the container when the request is dispatched, but globally and in
+`group()` they are validated when registered: a name that is neither a middleware class nor an alias of the container
+throws `InvalidArgumentException` immediately.
 
 ```php
 <?php
@@ -622,6 +623,23 @@ $app->route()
 // ...or as the third parameter of group(): a class name, an instance or an array mixing both
 $app->route()->group('/api/v2', new AdminRoutes, AuthMiddleware::class);
 $app->route()->group('/api/v3', new AdminRoutes, [AuthMiddleware::class, new ApiKeyMiddleware()]);
+```
+
+#### Middleware by alias
+An alias is useful for a middleware that needs configuration, or to use the same class with different options.
+Register it in the container before creating the application (or in a service provider):
+
+```php
+<?php
+$kernel = new Kernel(dirname(__DIR__));
+$kernel->getBuilder()->addDefinitions([
+    'throttle.login' => fn() => new ThrottleMiddleware(limit: 5),
+    'throttle.api' => fn() => new ThrottleMiddleware(limit: 100),
+]);
+$app = Application::create($kernel);
+
+$app->route()->group('/api', new ApiRoutes, 'throttle.api');
+$app->route()->post('/login', [AuthController::class, 'login'])->lazyMiddleware('throttle.login');
 ```
 
 ## Upgrading from v1.0.4-alpha

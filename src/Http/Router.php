@@ -3,6 +3,7 @@
 namespace Touch\Http;
 
 use InvalidArgumentException;
+use League\Route\ContainerAwareInterface;
 use League\Route\Middleware\MiddlewareAwareInterface;
 use League\Route\RouteGroup;
 use League\Route\Router as LeagueRouter;
@@ -16,7 +17,8 @@ use Throwable;
 /** @api */
 class Router extends LeagueRouter
 {
-    private const string INVALID = 'Middleware must be a class name or an instance of ' . MiddlewareInterface::class;
+    private const string INVALID = 'Middleware must be a class name, a container alias or an instance of '
+        . MiddlewareInterface::class;
 
     public function getRouteData(): array
     {
@@ -103,7 +105,7 @@ class Router extends LeagueRouter
     }
 
     /**
-     * @param MiddlewareInterface|class-string|array<MiddlewareInterface|class-string>|null $middleware
+     * @param MiddlewareInterface|string|array<MiddlewareInterface|string>|null $middleware
      */
     #[Override]
     public function group(
@@ -120,9 +122,9 @@ class Router extends LeagueRouter
     }
 
     /**
-     * Class names are kept as strings and resolved by the container at dispatch time.
+     * Class names and container aliases are kept as strings and resolved by the container at dispatch time.
      *
-     * @param MiddlewareInterface|class-string|array<MiddlewareInterface|class-string> $middleware
+     * @param MiddlewareInterface|string|array<MiddlewareInterface|string> $middleware
      */
     #[Override]
     public function middleware(MiddlewareInterface|array|string $middleware): MiddlewareAwareInterface
@@ -148,15 +150,29 @@ class Router extends LeagueRouter
 
     /**
      * Fails at registration time instead of on the first request.
-     * Only class names are accepted (not container aliases).
      */
     private function assertValid(mixed $item): void
     {
         if ($item instanceof MiddlewareInterface) {
             return;
         }
-        if (!is_string($item) || !is_a($item, MiddlewareInterface::class, true)) {
-            throw new InvalidArgumentException(self::INVALID);
+        if (!is_string($item) || !$this->isMiddlewareName($item)) {
+            throw new InvalidArgumentException(
+                self::INVALID . ', got ' . (is_string($item) ? "'{$item}'" : get_debug_type($item)),
+            );
         }
+    }
+
+    /**
+     * A class is checked by its type and never as an alias: the container says it has any class it can build. What an
+     * alias resolves to is only known when it is built, at dispatch time.
+     */
+    private function isMiddlewareName(string $name): bool
+    {
+        if (class_exists($name) || interface_exists($name)) {
+            return is_a($name, MiddlewareInterface::class, true);
+        }
+        $strategy = $this->getStrategy();
+        return $strategy instanceof ContainerAwareInterface && $strategy->getContainer()?->has($name) === true;
     }
 }
