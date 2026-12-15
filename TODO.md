@@ -17,64 +17,13 @@ Sirve a tres propósitos a la vez, y cada decisión debe respetar los tres:
 |---|---|---|
 | Fase 1 · `v1.0.3-alpha` | Núcleo estable para APIs JSON, con una CI que lo garantiza | Publicado |
 | Fase 2 · `v1.0.4-alpha` | Núcleo mínimo: Eloquent, Twig, Clockwork y Whoops como plugins | Publicado |
-| Fase 3 · `v1.0.5-alpha` | Features para APIs reales: validación, errores, 405, bodies de formulario | Lista, sin publicar |
+| Fase 3 · `v1.0.5-alpha` | Features para APIs reales: validación, errores, 405, bodies de formulario | Publicado |
 | Primera estable | API pública congelada y documentada, tras las fases 2 y 3 | Pendiente |
 
 ## Ahora
 
-Publicar `v1.0.5-alpha` (solo con confirmación).
-
-## Fase 3: features para APIs reales
-
-**Objetivo:** que una API REST real se pueda escribir sin código de pegamento: errores estándar, bodies de cualquier
-tipo y validación con 422.
-
-### Decisiones
-
-1. **Errores en `application/problem+json` (RFC 9457)**, en vez del formato propio de league/route
-   (`status_code` / `reason_phrase`). Es el estándar que usan Symfony/API Platform y Spring, y los clientes ya lo
-   saben leer. `type` es `about:blank`, `title` la frase estándar del status (la misma de la línea de estado, que deja
-   de llevar el mensaje de la excepción) y `detail` el mensaje de las excepciones HTTP cuando aporta algo. Con
-   `debug`, el miembro de extensión `exception` lleva clase, mensaje, archivo, línea y traza. El 404 y el 405 del
-   router pasan por el mismo manejador, así hay un único sitio que da formato a los errores.
-2. **Log de los 500 con PSR-3 o `error_log()`.** Si el contenedor tiene un `Psr\Log\LoggerInterface` (Monolog,
-   Sentry...), se usa; si no, `error_log()` de PHP, que en FPM o Docker sale por stderr. Así un 500 siempre deja
-   rastro sin configurar nada. Los 4xx no se registran: son errores del cliente. `psr/log` (solo interfaces) entra en
-   `require`.
-3. **`Request::body()` devuelve un array**, igual para JSON que para formularios, como `getParsedBody()` de PSR-7,
-   Laravel y Symfony. Con un objeto, Valitron no puede validar campos anidados (`address.city` lanza un `Error` y
-   acaba en 500). Rompe `$request->body()->campo`; `body('campo')` sigue igual.
-4. **Errores en HTML, con el plugin HTML**, que aportará su propia estrategia (porque `TouchStrategy` fuerza JSON en
-   las respuestas que genera el router). Whoops solo ve los errores de fuera del router (arranque, emisión,
-   `terminate`).
-
-### Pasos
-
-Cada paso es un commit con `composer check` en verde. Los cambios que rompen compatibilidad (formato de errores y
-`body()`) van a la sección "Upgrading from v1.0.4-alpha" del README.
-
-- [x] 405 Method Not Allowed: ya funcionaba (league/route genera el status, el JSON y `Allow`); se borró el TODO de
-      `Application::run()`. `TouchStrategy` completa `Allow` según el RFC 9110: añade `HEAD` cuando hay `GET`
-      (FastRoute responde `HEAD` con la ruta `GET`) y `OPTIONS` en la respuesta automática a `OPTIONS`. Tests de punta
-      a punta y sección en el README.
-- [x] 1. Errores en problem+json (decisión 1) y log de los 500 (decisión 2). `ThrowableHandler` da formato a todos
-      los errores (el 404 y el 405 del router lanzan desde `TouchStrategy`) y registra los 500 en el `LoggerInterface`
-      del contenedor o en `ErrorLogLogger` (`error_log()`); `psr/log` entra en `require`.
-- [x] 2. Bodies `application/x-www-form-urlencoded` y `multipart/form-data` (también en PUT y PATCH, con
-      `request_parse_body()` de PHP 8.4), y `body()` como array (decisión 3). La factory de `ServerRequest` parsea el
-      formulario antes de leer `php://input`; `body()` usa el parsed body y, si está vacío, el JSON. Tests de punta a
-      punta con el servidor embebido de PHP.
-- [x] 3. Validación integrada (sobre Valitron / `ValidRequest`) que responda 422 en problem+json, con los errores de
-      cada campo en el miembro `errors`. `Request::validate()` (clase `InputValidator`) devuelve solo los campos con
-      reglas y lanza `ValidationException` (pública, también para lanzarla a mano); un array donde la regla espera
-      texto es un 422, no un 500. El `*` se expande a los elementos que llegaron (`items.0.price`), porque el de
-      Valitron se salta los valores `0`, `''` y `false` de una lista.
-- [x] 4. Middleware registrado por alias del contenedor, además de por nombre de clase. El alias se comprueba al
-      registrarlo (`Router` llega al contenedor por la estrategia), así que un nombre mal escrito falla ahí y no en la
-      primera petición; el error dice qué nombre era.
-- [x] 5. Responder 400 cuando Guzzle rechaza la petición al crearla (p. ej. una cabecera con un byte de control). La
-      excepción salía de `Application::create()`, fuera del router: 500 vacío y el valor de la cabecera en el log de
-      PHP. Ahora la factory entrega una petición mínima con el atributo `Request::REJECTION` y el router responde 400.
+Fase 3 cerrada. El siguiente hito es la primera estable: quedan las secciones Calidad, Dependencias y Decisiones
+pendientes.
 
 ## Calidad
 
@@ -94,6 +43,7 @@ Cada paso es un commit con `composer check` en verde. Los cambios que rompen com
 Sin fase asignada.
 
 - [ ] Sesiones, como plugin. Salió de la Fase 3: una API JSON suele usar tokens sin estado y nada depende de ellas.
+- [ ] Errores en HTML, con el plugin HTML (decisión 4 de la Fase 3).
 
 ## Decisiones pendientes
 
@@ -176,3 +126,57 @@ y registrar su provider; el README tendrá una sección "Actualizar desde v1.0.3
       v1.0.3-alpha" y descripciones de `.claude/agents/*.md` al día.
 
 Publicada en Packagist como `v1.0.4-alpha`.
+
+### Fase 3 · `v1.0.5-alpha`: features para APIs reales
+
+**Objetivo:** que una API REST real se pueda escribir sin código de pegamento: errores estándar, bodies de cualquier
+tipo y validación con 422.
+
+#### Decisiones
+
+1. **Errores en `application/problem+json` (RFC 9457)**, en vez del formato propio de league/route
+   (`status_code` / `reason_phrase`). Es el estándar que usan Symfony/API Platform y Spring, y los clientes ya lo
+   saben leer. `type` es `about:blank`, `title` la frase estándar del status (la misma de la línea de estado, que deja
+   de llevar el mensaje de la excepción) y `detail` el mensaje de las excepciones HTTP cuando aporta algo. Con
+   `debug`, el miembro de extensión `exception` lleva clase, mensaje, archivo, línea y traza. El 404 y el 405 del
+   router pasan por el mismo manejador, así hay un único sitio que da formato a los errores.
+2. **Log de los 500 con PSR-3 o `error_log()`.** Si el contenedor tiene un `Psr\Log\LoggerInterface` (Monolog,
+   Sentry...), se usa; si no, `error_log()` de PHP, que en FPM o Docker sale por stderr. Así un 500 siempre deja
+   rastro sin configurar nada. Los 4xx no se registran: son errores del cliente. `psr/log` (solo interfaces) entra en
+   `require`.
+3. **`Request::body()` devuelve un array**, igual para JSON que para formularios, como `getParsedBody()` de PSR-7,
+   Laravel y Symfony. Con un objeto, Valitron no puede validar campos anidados (`address.city` lanza un `Error` y
+   acaba en 500). Rompe `$request->body()->campo`; `body('campo')` sigue igual.
+4. **Errores en HTML, con el plugin HTML**, que aportará su propia estrategia (porque `TouchStrategy` fuerza JSON en
+   las respuestas que genera el router). Whoops solo ve los errores de fuera del router (arranque, emisión,
+   `terminate`).
+
+#### Pasos
+
+Cada paso es un commit con `composer check` en verde. Los cambios que rompen compatibilidad (formato de errores y
+`body()`) van a la sección "Upgrading from v1.0.4-alpha" del README.
+
+- [x] 405 Method Not Allowed: ya funcionaba (league/route genera el status, el JSON y `Allow`); se borró el TODO de
+      `Application::run()`. `TouchStrategy` completa `Allow` según el RFC 9110: añade `HEAD` cuando hay `GET`
+      (FastRoute responde `HEAD` con la ruta `GET`) y `OPTIONS` en la respuesta automática a `OPTIONS`. Tests de punta
+      a punta y sección en el README.
+- [x] 1. Errores en problem+json (decisión 1) y log de los 500 (decisión 2). `ThrowableHandler` da formato a todos
+      los errores (el 404 y el 405 del router lanzan desde `TouchStrategy`) y registra los 500 en el `LoggerInterface`
+      del contenedor o en `ErrorLogLogger` (`error_log()`); `psr/log` entra en `require`.
+- [x] 2. Bodies `application/x-www-form-urlencoded` y `multipart/form-data` (también en PUT y PATCH, con
+      `request_parse_body()` de PHP 8.4), y `body()` como array (decisión 3). La factory de `ServerRequest` parsea el
+      formulario antes de leer `php://input`; `body()` usa el parsed body y, si está vacío, el JSON. Tests de punta a
+      punta con el servidor embebido de PHP.
+- [x] 3. Validación integrada (sobre Valitron / `ValidRequest`) que responda 422 en problem+json, con los errores de
+      cada campo en el miembro `errors`. `Request::validate()` (clase `InputValidator`) devuelve solo los campos con
+      reglas y lanza `ValidationException` (pública, también para lanzarla a mano); un array donde la regla espera
+      texto es un 422, no un 500. El `*` se expande a los elementos que llegaron (`items.0.price`), porque el de
+      Valitron se salta los valores `0`, `''` y `false` de una lista.
+- [x] 4. Middleware registrado por alias del contenedor, además de por nombre de clase. El alias se comprueba al
+      registrarlo (`Router` llega al contenedor por la estrategia), así que un nombre mal escrito falla ahí y no en la
+      primera petición; el error dice qué nombre era.
+- [x] 5. Responder 400 cuando Guzzle rechaza la petición al crearla (p. ej. una cabecera con un byte de control). La
+      excepción salía de `Application::create()`, fuera del router: 500 vacío y el valor de la cabecera en el log de
+      PHP. Ahora la factory entrega una petición mínima con el atributo `Request::REJECTION` y el router responde 400.
+
+Publicada en Packagist como `v1.0.5-alpha`.
