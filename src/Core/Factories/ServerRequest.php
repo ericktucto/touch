@@ -3,6 +3,7 @@
 namespace Touch\Core\Factories;
 
 use GuzzleHttp\Psr7\ServerRequest as GuzzleServerRequest;
+use League\Route\Http\Exception\BadRequestException;
 use Psr\Http\Message\ServerRequestInterface;
 use Touch\Http\Request;
 
@@ -12,7 +13,11 @@ class ServerRequest
 
     public static function create(): Request
     {
-        $request = self::fromGlobalsWithoutFiles();
+        try {
+            $request = self::fromGlobalsWithoutFiles();
+        } catch (\InvalidArgumentException) {
+            return self::rejected();
+        }
         $parsedBody = $request->getParsedBody();
         $files = $_FILES;
 
@@ -35,6 +40,26 @@ class ServerRequest
             ->withQueryParams($request->getQueryParams())
             ->withParsedBody($parsedBody)
             ->withUploadedFiles(self::normalizeFiles($files));
+    }
+
+    /**
+     * Guzzle does not accept some headers that PHP lets through, such as a value with a control character. The request
+     * is created on boot, outside the router, so instead of throwing this gives a request without headers or body that
+     * the router answers with a 400. Guzzle's message is dropped: it has the value of the header, maybe a credential.
+     */
+    private static function rejected(): Request
+    {
+        try {
+            $uri = Request::getUriFromGlobals();
+        } catch (\InvalidArgumentException) {
+            $uri = '/';
+        }
+        $request = new Request($_SERVER['REQUEST_METHOD'] ?? 'GET', $uri, serverParams: $_SERVER);
+
+        return $request->withAttribute(
+            Request::REJECTION,
+            new BadRequestException('The request has a header or a URL that is not valid'),
+        );
     }
 
     /**

@@ -122,7 +122,8 @@ $app->route()->get('/users/{id}', fn() => throw new BadRequestException('Invalid
 
 The status line always carries the standard phrase (`400 Bad Request`), never the exception message. The `404` and
 `405` the router generates go through the same handler. Invalid input answers `422` with an `errors` member, see
-[Validation](#validation).
+[Validation](#validation). A request that cannot be read, such as one with a control character in a header, answers
+`400` and no route runs.
 
 ### Logging
 Every `500` is logged, with or without `debug`; `4xx` errors are not. Touch uses the `Psr\Log\LoggerInterface` of the

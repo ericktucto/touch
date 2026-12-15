@@ -7,6 +7,11 @@ use Psr\Http\Message\ServerRequestInterface;
 
 class Request extends ServerRequest implements ServerRequestInterface
 {
+    /**
+     * Attribute with the exception to answer instead of running a route, for a request that could not be read.
+     */
+    public const string REJECTION = 'touch.rejection';
+
     public function query(?string $input = null, $default = null)
     {
         $query = $this->getQueryParams();

@@ -17,12 +17,12 @@ Sirve a tres propósitos a la vez, y cada decisión debe respetar los tres:
 |---|---|---|
 | Fase 1 · `v1.0.3-alpha` | Núcleo estable para APIs JSON, con una CI que lo garantiza | Publicado |
 | Fase 2 · `v1.0.4-alpha` | Núcleo mínimo: Eloquent, Twig, Clockwork y Whoops como plugins | Publicado |
-| Fase 3 | Features para APIs reales: validación, errores, 405, bodies de formulario | En curso |
+| Fase 3 · `v1.0.5-alpha` | Features para APIs reales: validación, errores, 405, bodies de formulario | Lista, sin publicar |
 | Primera estable | API pública congelada y documentada, tras las fases 2 y 3 | Pendiente |
 
 ## Ahora
 
-Fase 3: features para APIs reales (sección siguiente).
+Publicar `v1.0.5-alpha` (solo con confirmación).
 
 ## Fase 3: features para APIs reales
 
@@ -72,12 +72,13 @@ Cada paso es un commit con `composer check` en verde. Los cambios que rompen com
 - [x] 4. Middleware registrado por alias del contenedor, además de por nombre de clase. El alias se comprueba al
       registrarlo (`Router` llega al contenedor por la estrategia), así que un nombre mal escrito falla ahí y no en la
       primera petición; el error dice qué nombre era.
-- [ ] 5. Responder 400 cuando Guzzle rechaza la petición al crearla (p. ej. una cabecera con un byte de control): hoy
-      la excepción sale de `Application::create()`, fuera del router, y el cliente recibe un 500 vacío.
+- [x] 5. Responder 400 cuando Guzzle rechaza la petición al crearla (p. ej. una cabecera con un byte de control). La
+      excepción salía de `Application::create()`, fuera del router: 500 vacío y el valor de la cabecera en el log de
+      PHP. Ahora la factory entrega una petición mínima con el atributo `Request::REJECTION` y el router responde 400.
 
 ## Calidad
 
-- [ ] Subir psalm de `errorLevel="7"` hacia 4–5: quedan 38 avisos de nivel info (tipos de retorno y de parámetros
+- [ ] Subir psalm de `errorLevel="7"` hacia 4–5: quedan 40 avisos de nivel info (tipos de retorno y de parámetros
       que faltan, etc.).
 
 ## Dependencias

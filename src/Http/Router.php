@@ -80,6 +80,10 @@ class Router extends LeagueRouter
     private function dispatchRoutes(ServerRequestInterface $request): ResponseInterface
     {
         try {
+            $rejection = $request->getAttribute(Request::REJECTION);
+            if ($rejection instanceof Throwable) {
+                throw $rejection;
+            }
             return parent::dispatch($request);
         } catch (Throwable $exception) {
             return $this->handleThrowable($request, $exception);
