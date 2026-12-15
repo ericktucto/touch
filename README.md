@@ -256,7 +256,8 @@ $kernel->addProvider(new TwigProvider(['cache' => dirname(__DIR__) . '/var/twig'
 If `twig/twig` is not installed, the provider throws `MissingPackageException` when the application boots.
 
 ### Eloquent
-Database access with Eloquent ORM. Install the package and add the provider before `Application::create()`:
+Database access with Eloquent ORM (versions 12 and 13). Install the package and add the provider before
+`Application::create()`:
 
 ```bash
 composer require illuminate/database
@@ -664,6 +665,10 @@ $app->route()->post('/login', [AuthController::class, 'login'])->lazyMiddleware(
 - A class that extends `Touch\Http\Request` and uses the `ValidRequest` trait no longer loads, because `Request` has
   its own public `validate()`: remove the trait and use [that method](#validation). The trait works as before in any
   other class, such as a controller.
+- The Eloquent plugin needs `illuminate/database` (and `illuminate/events`) 12 or 13. Version 10 no longer gets security
+  fixes, and Composer refuses to install it because its `nesbot/carbon` 2 has security advisories. Run
+  `composer require illuminate/database:^13.0 -W` and check Laravel's [upgrade guide](https://laravel.com/docs/upgrade).
+  It brings Carbon 3, where `diffInDays()` and the other `diffIn...()` methods return a signed float.
 
 ## Upgrading from v1.0.3-alpha
 - `new Kernel()` needs the project directory (or the path of the config file): `new Kernel(dirname(__DIR__))`. It

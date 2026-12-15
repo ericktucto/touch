@@ -74,19 +74,25 @@ Cada paso es un commit con `composer check` en verde. Los cambios que rompen com
       primera petición; el error dice qué nombre era.
 - [ ] 5. Responder 400 cuando Guzzle rechaza la petición al crearla (p. ej. una cabecera con un byte de control): hoy
       la excepción sale de `Application::create()`, fuera del router, y el cliente recibe un 500 vacío.
-- [ ] Sesiones, como plugin. Propuesta: sacarlo de la Fase 3, porque una API JSON suele usar tokens sin estado.
 
 ## Calidad
 
-- [ ] Subir psalm de `errorLevel="7"` hacia 4–5: quedan 41 avisos de nivel info (tipos de retorno y de parámetros
+- [ ] Subir psalm de `errorLevel="7"` hacia 4–5: quedan 38 avisos de nivel info (tipos de retorno y de parámetros
       que faltan, etc.).
 
 ## Dependencias
 
-- [ ] Pasar `illuminate/database` de la 10 (ya sin parches de seguridad) a una versión con soporte. Encaja con el
-      plugin de Eloquent de la Fase 2.
+- [x] Pasar `illuminate/database` e `illuminate/events` de la 10 a `^12.0 || ^13.0`. La 10 ya no recibe parches y
+      Composer no la instala, porque su `nesbot/carbon` 2 tiene avisos de seguridad: la CI dejó de instalar las
+      dependencias y el plugin de Eloquent de `v1.0.4-alpha` no se puede instalar.
 - [ ] Pasar `symfony/yaml` de la 6 a la 7.
 - [ ] Pasar `psr/http-message` a ^2.
+
+## Más adelante
+
+Sin fase asignada.
+
+- [ ] Sesiones, como plugin. Salió de la Fase 3: una API JSON suele usar tokens sin estado y nada depende de ellas.
 
 ## Decisiones pendientes
 
