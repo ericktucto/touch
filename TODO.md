@@ -35,8 +35,11 @@ pendientes.
 - [x] Pasar `illuminate/database` e `illuminate/events` de la 10 a `^12.0 || ^13.0`. La 10 ya no recibe parches y
       Composer no la instala, porque su `nesbot/carbon` 2 tiene avisos de seguridad: la CI dejó de instalar las
       dependencias y el plugin de Eloquent de `v1.0.4-alpha` no se puede instalar.
-- [ ] Pasar `symfony/yaml` de la 6 a la 7.
-- [ ] Pasar `psr/http-message` a ^2.
+- [x] Pasar `symfony/yaml` de la 6 a `^7.4 || ^8.1`. No es `^7.0 || ^8.0` porque la 7.0–7.3 y la 8.0 tienen avisos de
+      seguridad sin parche y Composer no las instala. Sin cambios en `src`: solo `Noodlehaus\Config` lo usa.
+- [ ] Pasar `psr/http-message` a ^2. Lo bloquean `league/route` 5 (hay que pasar a la 6 o la 7) y
+      `lune/http-emitter`, que no tiene versión compatible (con el emisor de `laminas/laminas-httphandlerrunner`
+      pasan los tests del servidor real).
 
 ## Más adelante
 

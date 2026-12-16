@@ -20,6 +20,7 @@ templates, a database ORM and debugging tools are optional [plugins](#plugins).
   - [Ecosystem](#ecosystem)
     - [Routing](#routing)
     - [Middleware](#middleware)
+  - [Upgrading from v1.0.5-alpha](#upgrading-from-v105-alpha)
   - [Upgrading from v1.0.4-alpha](#upgrading-from-v104-alpha)
   - [Upgrading from v1.0.3-alpha](#upgrading-from-v103-alpha)
 
@@ -643,6 +644,13 @@ $app = Application::create($kernel);
 $app->route()->group('/api', new ApiRoutes, 'throttle.api');
 $app->route()->post('/login', [AuthController::class, 'login'])->lazyMiddleware('throttle.login');
 ```
+
+## Upgrading from v1.0.5-alpha
+- `symfony/yaml` 6 is no longer supported: Touch needs 7.4, or 8.1 and later. Two things can break a `config.yml` that
+  worked with version 6:
+  - A repeated key whose first value is empty (`password:` and, further down, `password: secret`). Version 6 accepted
+    it, but with version 8 the application does not start: keep only one.
+  - `!php/const:NAME` used as a key is now `!php/const NAME`.
 
 ## Upgrading from v1.0.4-alpha
 - Errors are `application/problem+json` (RFC 9457) instead of league/route's own format, and that includes the `404`

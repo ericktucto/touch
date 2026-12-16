@@ -53,7 +53,7 @@
     "php-di/php-di": "^7.0",
     "guzzlehttp/psr7": "^2.5",
     "league/route": "^5.1",
-    "symfony/yaml": "^6.2",
+    "symfony/yaml": "^7.4 || ^8.1",
     "hassankhan/config": "^3.1",
     "lune/http-emitter": "^0.0",
     "vlucas/valitron": "^1.4",

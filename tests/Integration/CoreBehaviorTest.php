@@ -56,6 +56,27 @@ class CoreBehaviorTest extends TestCase
     }
 
     #[Test]
+    public function example_config_is_read(): void
+    {
+        $kernel = new Kernel('./config.example.yml');
+        $kernel->build();
+        $config = $kernel->getContainer()->get('config');
+
+        $this->assertSame('local', $config->get('env'));
+        $this->assertTrue($config->get('debug'));
+        $this->assertSame('./views', $config->get('views'));
+        $this->assertSame([
+            'mysql' => [
+                'driver' => 'mysql',
+                'host' => 'localhost',
+                'dbname' => 'application',
+                'user' => 'root',
+                'password' => null,
+            ],
+        ], $config->get('databases'));
+    }
+
+    #[Test]
     public function html_response(): void
     {
         $response = Response::html('<p>hi</p>', 201);
