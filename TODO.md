@@ -31,8 +31,11 @@ Sin fase asignada.
 
 - [ ] Subir psalm al nivel 3: da 4 errores, de `MoreSpecificReturnType` y `LessSpecificReturnStatement`, en
       `Core\Factories\ServerRequest` (los `with*()` de Guzzle no devuelven `Request`).
-- [ ] Contenedor compilado de PHP-DI (`$kernel->getBuilder()->enableCompilation()`): falla con "Cannot compile
-      closures which use $this" por la entrada `path` de `Kernel`.
+- [ ] La clave `definitions` de `config.yml` no funciona con el contenedor compilado si sus archivos definen algo que
+      no sea un valor (una factory, por ejemplo): `Config::create()` las añade con `$container->set()` al leer la
+      config, y el contenedor compilado lo rechaza con `LogicException`. Ya pasaba antes y está documentado en el
+      README (alternativa: `$kernel->getBuilder()->addDefinitions()`). Arreglarlo exige leer esos archivos antes de
+      construir el contenedor, con el mismo problema que la decisión 1 de la Fase 2.
 - [ ] Sesiones, como plugin. Salió de la Fase 3: una API JSON suele usar tokens sin estado y nada depende de ellas.
 - [ ] Errores en HTML, con el plugin HTML (decisión 4 de la Fase 3).
 - [ ] Avisar a league/route de los fallos de la 7.0.0 (rutas que no cumplen host, esquema o puerto registradas igual, y
@@ -231,3 +234,10 @@ Publicada en Packagist como `v1.1.0`.
       versiones mayores no cambian nada aquí: checkout v6 guarda las credenciales en un archivo aparte (los workflows
       usan `persist-credentials: false`), checkout v7 bloquea el checkout de PRs de forks en `pull_request_target` y
       `workflow_run` (no se usan) y cache v6 solo migra a ESM. No afecta al paquete: los workflows no se publican.
+- [x] Contenedor compilado de PHP-DI (`$kernel->getBuilder()->enableCompilation()`). Fallaba siempre con "Cannot
+      compile closures which use $this": en el núcleo por la entrada `path` de `Kernel`, que pasa a ser un valor, y en
+      Twig y Clockwork porque sus closures leían `$this->options`. Ahora usan factories internas
+      (`EnvironmentFactory`, `ClockworkFactory`) que reciben las opciones con `->parameter()`, como las del núcleo.
+      Tests en las dos suites, con uno de punta a punta en el servidor embebido: la primera petición escribe el
+      archivo compilado y la segunda lo carga. Cada test usa su propio nombre de clase, porque PHP-DI no vuelve a
+      cargar una clase compilada que ya existe en el proceso. README con la sección "Compiled container".

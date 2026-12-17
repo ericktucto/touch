@@ -12,6 +12,7 @@ templates, a database ORM and debugging tools are optional [plugins](#plugins).
   - [Errors](#errors)
   - [Packages](#packages)
   - [Service providers](#service-providers)
+  - [Compiled container](#compiled-container)
   - [Plugins](#plugins)
     - [Whoops](#whoops)
     - [Twig](#twig)
@@ -202,6 +203,32 @@ Providers must be added before `Application::create()`; `register()` and `boot()
 A provider that implements `Touch\Core\Contracts\TerminableProvider` also gets `terminate($request, $response)`,
 called after the response has been emitted. Touch does not close the connection first, so slow work there still
 delays the end of the request.
+
+## Compiled container
+PHP-DI can compile the container into a PHP file, so that a request does not analyse the definitions again. Turn it on
+through the builder before `Application::create()`, and only in production: while you develop, the file would keep
+serving old definitions.
+
+```php
+$kernel = new Kernel(dirname(__DIR__));
+$kernel->getBuilder()->enableCompilation(dirname(__DIR__) . '/var/cache');
+$app = Application::create($kernel);
+```
+
+  - PHP-DI writes `CompiledContainer.php` on the first request and never regenerates it, so delete the directory on
+    every deploy.
+  - The file keeps the definitions: the project path and the options you give to the providers (`TwigProvider`,
+    `ClockworkProvider`), among others. `config.yml` is still read on every request, so changing it does not need
+    a new file.
+  - Definitions have to be compilable. The values in them, such as the options of a provider, can hold scalars and
+    arrays: an object nested in them, or a closure that uses `$this` or `use`, makes `Application::create()` throw.
+    Write such a factory as a class, as the providers do:
+    `factory([MyFactory::class, 'create'])->parameter('options', $options)`.
+  - The `definitions` config key sets the definitions of its files when the config is loaded, and a compiled container
+    rejects the ones that are not plain values, such as factories: add yours with
+    `$kernel->getBuilder()->addDefinitions()` instead.
+
+See the [PHP-DI documentation on compilation][phpdi-performance].
 
 ## Plugins
 Plugins live in `Touch\Plugin\*` and are service providers. Their packages are optional: when a plugin needs a
@@ -793,6 +820,7 @@ Three members of these classes are `@internal`: `Application::__construct()` (cr
   your code uses them.
 
 [phpdi-doc]: https://php-di.org
+[phpdi-performance]: https://php-di.org/doc/performances.html
 [guzzle-psr7-doc]: https://github.com/guzzle/psr7
 [whoops-doc]: https://github.com/filp/whoops
 [routing-doc]: https://route.thephpleague.com/

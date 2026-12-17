@@ -41,7 +41,8 @@ final class Kernel
                 "path",
                 "{$this->projectPath}/{$this->nameConfig}",
             ),
-            "path" => fn() => $this->projectPath,
+            // A value, not a closure: PHP-DI cannot compile a closure that uses $this.
+            "path" => $this->projectPath,
         ]);
         $this->builder = $builder;
     }

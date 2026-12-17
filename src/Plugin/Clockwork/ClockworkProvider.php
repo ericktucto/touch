@@ -44,11 +44,7 @@ final class ClockworkProvider extends AbstractServiceProvider
     {
         // Lazy definition: nothing from itsgoingd/clockwork is loaded until boot() runs with debug on.
         $builder->addDefinitions([
-            Clockwork::class => factory(fn(): Clockwork => Clockwork::init(array_merge([
-                'enable' => true,
-                'register_helpers' => true,
-                'web' => ['enable' => '/clockwork', 'path' => false],
-            ], $this->options))),
+            Clockwork::class => factory([ClockworkFactory::class, 'create'])->parameter('options', $this->options),
         ]);
     }
 
