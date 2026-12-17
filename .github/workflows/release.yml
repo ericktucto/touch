@@ -5,19 +5,26 @@ on:
     tags:
       - 'v*'
 
+# Por defecto, solo lectura: cada job pide lo que necesita.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
+  # Ejecuta código de terceros (las dependencias de Composer), así que no tiene permisos de escritura ni deja el
+  # token en .git/config.
+  check:
     runs-on: ubuntu-latest
-    name: Release ${{ github.ref_name }}
+    name: Check ${{ github.ref_name }}
+
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       # Solo se publican tags que apuntan a un commit de main (como exige scripts/release.sh).
       - name: Verify tag is on main
@@ -27,7 +34,7 @@ jobs:
             || { echo "::error::El tag $GITHUB_REF_NAME no apunta a un commit de main"; exit 1; }
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.4'
 
@@ -37,6 +44,16 @@ jobs:
       - name: Run checks
         run: composer check
 
+  # Solo publica, y no ejecuta código del repositorio ni de sus dependencias: no hace checkout.
+  release:
+    needs: check
+    runs-on: ubuntu-latest
+    name: Release ${{ github.ref_name }}
+
+    permissions:
+      contents: write
+
+    steps:
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -45,7 +62,7 @@ jobs:
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then
             args+=(--prerelease)
           fi
-          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes "${args[@]}"
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes "${args[@]}"
 
       - name: Notify Packagist
         env:

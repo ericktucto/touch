@@ -146,6 +146,10 @@ $app = Application::create($kernel);
 The record is `error` level, with the message `Uncaught <class>: <message>` and the exception in
 `$context['exception']`.
 
+The default logger writes each record on one line: the line breaks of the message and of the stack trace come out as
+`\n`, and the other control characters escaped, so that a client cannot forge log lines with data that ends up in
+a message. A `LoggerInterface` of your own is responsible for the same.
+
 ## Packages
 The core is built on:
 
@@ -737,6 +741,8 @@ Three members of these classes are `@internal`: `Application::__construct()` (cr
 - `Kernel::getContainer()` before `Application::create()` throws a `LogicException` (before, an `Exception`).
 - `Response::json()` throws a `JsonException` when the data cannot be encoded as JSON. Before, it answered `200` with
   an empty body.
+- The default log (`error_log()`) has one line per record: the line breaks of the message and of the stack trace are
+  written as `\n` and the other control characters as `\xHH`. Before, a record took several lines.
 
 ## Upgrading from v1.0.4-alpha
 - Errors are `application/problem+json` (RFC 9457) instead of league/route's own format, and that includes the `404`

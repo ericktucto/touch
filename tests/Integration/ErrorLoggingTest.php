@@ -126,4 +126,58 @@ class ErrorLoggingTest extends TestCase
         $this->assertStringContainsString('RuntimeException: kaboom', $content);
         $this->assertStringContainsString('#0', $content);
     }
+
+    /** What error_log() writes while $log runs. */
+    private function writtenToErrorLog(callable $log): string
+    {
+        $tmp = tempnam(sys_get_temp_dir(), 'touch-log');
+        $original = ini_set('error_log', $tmp);
+        try {
+            $log();
+        } finally {
+            ini_set('error_log', $original === false ? '' : $original);
+        }
+        $content = (string) file_get_contents($tmp);
+        unlink($tmp);
+
+        return $content;
+    }
+
+    #[Test]
+    public function a_message_with_line_breaks_is_one_line_so_it_cannot_forge_records(): void
+    {
+        $content = $this->writtenToErrorLog(
+            fn() => (new ErrorLogLogger())->error("Login failed for bob\r\n[error] forged"),
+        );
+
+        $this->assertSame(1, substr_count($content, "\n"), 'one record is one line');
+        $this->assertStringContainsString('[error] Login failed for bob\r\n[error] forged', $content);
+    }
+
+    #[Test]
+    public function control_characters_are_written_as_hex_escapes_but_the_tab_is_kept(): void
+    {
+        $content = $this->writtenToErrorLog(
+            fn() => (new ErrorLogLogger())->error("\x1b[31mred\x1b[0m\tok\0\x7f"),
+        );
+
+        $this->assertStringContainsString('[error] \x1b[31mred\x1b[0m' . "\t" . 'ok\x00\x7f', $content);
+        $this->assertStringNotContainsString("\x1b", $content);
+        $this->assertStringNotContainsString("\0", $content);
+        $this->assertStringNotContainsString("\x7f", $content);
+    }
+
+    #[Test]
+    public function an_exception_with_its_trace_is_written_complete_in_one_line(): void
+    {
+        $exception = new RuntimeException("kaboom\n[error] forged");
+        $content = $this->writtenToErrorLog(
+            fn() => (new ErrorLogLogger())->error('Uncaught {class}', ['class' => 'x', 'exception' => $exception]),
+        );
+
+        $this->assertSame(1, substr_count($content, "\n"), 'one record is one line');
+        $this->assertStringContainsString('[error] Uncaught x\nRuntimeException: kaboom\n[error] forged in ', $content);
+        $this->assertStringContainsString('\nStack trace:\n#0 ', $content);
+        $this->assertStringContainsString('{main}', $content);
+    }
 }

@@ -38,6 +38,11 @@ pendientes.
 - [x] Subir psalm de `errorLevel="7"` al 4, sin baseline ni supresiones: se arreglaron los 6 errores (retorno de
       `Application::config()`, contenedor de `Core\Factories\Config` tipado como `DI\Container`, `addDataSource()` de
       Clockwork y tipo de las claves de `DatabaseConfig`) y quedan 6 avisos de nivel info.
+- [x] Hallazgos de la auditoría de seguridad. El workflow de publicación se parte en dos jobs: `check`, que ejecuta
+      el código de las dependencias con permisos de solo lectura y sin dejar el token en `.git/config`, y `release`,
+      que escribe pero no ejecuta nada del repositorio. Las acciones de los dos workflows se fijan a SHA y `tests.yml`
+      queda con permisos de solo lectura. El log por defecto (`ErrorLogLogger`) escribe un registro por línea, con los
+      saltos de línea y los caracteres de control escapados, para que un cliente no pueda falsificar líneas.
 
 ## Dependencias
 
@@ -61,6 +66,8 @@ Sin fase asignada.
 
 - [ ] Subir psalm al nivel 3: da 4 errores, de `MoreSpecificReturnType` y `LessSpecificReturnStatement`, en
       `Core\Factories\ServerRequest` (los `with*()` de Guzzle no devuelven `Request`).
+- [ ] Regla de tags `v*` en GitHub (ruleset) para que solo el mantenedor pueda crearlos: Packagist importa cualquier
+      tag `v*`, pase o no el workflow. Hay que hacerlo en los ajustes del repositorio.
 - [x] `Response::json()` respondía `200` con el cuerpo vacío cuando `json_encode()` fallaba (un `NAN`, UTF-8 inválido):
       ahora usa `JSON_THROW_ON_ERROR` y lanza `JsonException`, que acaba en un `500` registrado.
 - [ ] Contenedor compilado de PHP-DI (`$kernel->getBuilder()->enableCompilation()`): falla con "Cannot compile
