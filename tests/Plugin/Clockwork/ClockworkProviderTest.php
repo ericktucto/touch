@@ -146,6 +146,26 @@ class ClockworkProviderTest extends TestCase
     }
 
     #[Test]
+    public function records_a_request_answered_by_a_wrapper_before_the_router(): void
+    {
+        $app = $this->app('local');
+        $app->route()->wrap(new class implements \Psr\Http\Server\MiddlewareInterface {
+            public function process(
+                \Psr\Http\Message\ServerRequestInterface $request,
+                \Psr\Http\Server\RequestHandlerInterface $handler,
+            ): ResponseInterface {
+                return \Touch\Http\Response::json(['message' => 'Too Many Requests'], 429);
+            }
+        });
+
+        $response = $this->get($app, '/ok');
+
+        $this->assertSame(429, $response->getStatusCode());
+        $data = $this->stored('local', $response);
+        $this->assertSame(429, $data['responseStatus']);
+    }
+
+    #[Test]
     public function works_with_debug_outside_local(): void
     {
         $response = $this->get($this->app('testing-debug'), '/ok');

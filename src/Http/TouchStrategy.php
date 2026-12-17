@@ -44,14 +44,12 @@ class TouchStrategy extends JsonStrategy
         return self::throwThrowableMiddleware($exception);
     }
 
-    /**
-     * league/route only gets the allowed methods as the exception's Allow header, built with implode(', ').
-     */
     #[\Override]
     public function getMethodNotAllowedDecorator(MethodNotAllowedException $exception): MiddlewareInterface
     {
-        $allowed = explode(', ', $exception->getHeaders()['Allow'] ?? '');
-        return self::throwThrowableMiddleware(new MethodNotAllowedException(self::allowed($allowed)));
+        return self::throwThrowableMiddleware(
+            new MethodNotAllowedException(self::allowed($exception->getAllowedMethods())),
+        );
     }
 
     private static function throwThrowableMiddleware(Throwable $error): MiddlewareInterface
@@ -77,7 +75,8 @@ class TouchStrategy extends JsonStrategy
 
     /**
      * The Allow header lists every method the path supports (RFC 9110, section 10.2.1). league/route leaves out HEAD,
-     * which FastRoute answers with the GET route, and OPTIONS in the OPTIONS response it generates.
+     * which FastRoute answers with the GET route, and OPTIONS in the OPTIONS response it generates. It repeats a method
+     * when several routes meet the path (GET /users/me and GET /users/{id}).
      *
      * @param array<array-key, string> $methods
      * @return list<string>
@@ -85,7 +84,7 @@ class TouchStrategy extends JsonStrategy
     private static function allowed(array $methods): array
     {
         $allowed = [];
-        foreach ($methods as $method) {
+        foreach (array_unique($methods) as $method) {
             $allowed[] = $method;
             if ($method === 'GET' && !in_array('HEAD', $methods, true)) {
                 $allowed[] = 'HEAD';

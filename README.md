@@ -397,6 +397,8 @@ class AuthController
     }
 }
 ```
+`map()` takes a list of methods too: `$app->route()->map(["GET", "POST"], "/items", $handler)`.
+
 A path that exists but not for the request's method answers `405` with an `Allow` header that lists its methods.
 `HEAD` is answered by the `GET` route (PHP sends no body), and `OPTIONS` is answered automatically:
 
@@ -525,7 +527,7 @@ if ($users->exists($data["email"])) {
 
 #### Response class
 A route handler returns a `Psr\Http\Message\ResponseInterface`
-([see doc](https://route.thephpleague.com/5.x/usage/)); `Touch\Http\Response` builds the common ones:
+([see doc](https://route.thephpleague.com/7.x/usage/)); `Touch\Http\Response` builds the common ones:
 
 ```php
 <?php
@@ -538,7 +540,7 @@ $app->route()->get("/api/v1/json", fn () => Response::json(["message" => "It's o
 $app->route()->get("/html", fn () => Response::html("<h3>My first app</h3>", 200));
 ```
 #### Grouping routes
-Routes can be grouped ([see docs](https://route.thephpleague.com/5.x/routes/)); `Touch\Http\Route` lets you define
+Routes can be grouped ([see docs](https://route.thephpleague.com/7.x/routes/)); `Touch\Http\Route` lets you define
 a group in its own class.
 
 ```php
@@ -655,6 +657,17 @@ $app->route()->post('/login', [AuthController::class, 'login'])->lazyMiddleware(
   require it in your own `composer.json`.
 - Cookies set with `setcookie()` or by PHP sessions are no longer lost when the response has a `Set-Cookie` header.
 - `204` and `304` responses no longer carry `Content-Length: 0`.
+- Touch uses league/route 7 (before, 5) and `psr/http-message` 2. A class of yours that implements a PSR-7 interface,
+  or extends an implementation of your own, needs the return types of version 2. See league/route's
+  [upgrade guide](https://route.thephpleague.com/7.x/upgrade).
+- A route can no longer be changed after the first request has been served: `middleware()`, `setHost()` and the like
+  throw `LogicException`.
+- A fixed route declared after a variable route that also covers it (`/users/{id}` with `setName()`, then
+  `/users/me`) now fails on every request, as it already did without a name: declare the fixed route first.
+- `Router::getRouteData()` is gone: use `getRoutesData()`.
+- The automatic answers to `OPTIONS` are no longer registered routes, so they cannot clash with yours:
+  `GET /users/{id}` with `POST /users/{user}` used to answer `500` on every request of the application. Their `Allow`
+  header lists the methods of every route that meets the path.
 
 ## Upgrading from v1.0.4-alpha
 - Errors are `application/problem+json` (RFC 9457) instead of league/route's own format, and that includes the `404`

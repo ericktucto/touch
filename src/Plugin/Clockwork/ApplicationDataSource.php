@@ -4,7 +4,6 @@ namespace Touch\Plugin\Clockwork;
 
 use Clockwork\DataSource\DataSourceInterface;
 use Clockwork\Request\Request;
-use League\Route\Dispatcher;
 use League\Route\Route;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -35,7 +34,7 @@ final class ApplicationDataSource implements DataSourceInterface, MiddlewareInte
     #[\Override]
     public function resolve(Request $request): Request
     {
-        $controller = $this->getController($request);
+        $controller = $this->getController();
         if ($controller !== null) {
             $request->controller = $controller;
         }
@@ -47,24 +46,18 @@ final class ApplicationDataSource implements DataSourceInterface, MiddlewareInte
      * is only described, never resolved: resolving it would build the controller, which the request may never have
      * reached (e.g. a middleware answered 403). A failure here must never break the request being profiled.
      */
-    protected function getController(Request $request): ?string
+    protected function getController(): ?string
     {
         try {
-            $strategy = $this->router->getStrategy();
-            if ($strategy === null) {
+            if ($this->incoming === null) {
                 return null;
             }
-            $dispatcher = new Dispatcher($this->router->getRouteData());
-            $dispatcher->setStrategy($strategy);
-
-            $method = $this->incoming?->getMethod() ?? (string) $request->method;
-            $path = $this->incoming?->getUri()->getPath() ?? parse_url((string) $request->uri, PHP_URL_PATH);
-            $match = $dispatcher->dispatch($method, is_string($path) ? $path : '/');
-            if ($match[0] !== Dispatcher::FOUND) {
+            $match = $this->router->match($this->incoming);
+            if (!$match->isFound()) {
                 return null;
             }
             // league/route keeps the handler as it was registered and has no getter for it
-            $handler = (new \ReflectionProperty(Route::class, 'handler'))->getValue($match[1]);
+            $handler = (new \ReflectionProperty(Route::class, 'handler'))->getValue($match->getRoute());
             return self::describe($handler);
         } catch (Throwable) {
             return null;

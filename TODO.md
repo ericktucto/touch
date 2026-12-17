@@ -37,10 +37,14 @@ pendientes.
       dependencias y el plugin de Eloquent de `v1.0.4-alpha` no se puede instalar.
 - [x] Pasar `symfony/yaml` de la 6 a `^7.4 || ^8.1`. No es `^7.0 || ^8.0` porque la 7.0–7.3 y la 8.0 tienen avisos de
       seguridad sin parche y Composer no las instala. Sin cambios en `src`: solo `Noodlehaus\Config` lo usa.
-- [ ] Pasar `psr/http-message` a ^2. Lo bloquea `league/route` 5 (hay que pasar a la 6 o la 7). `lune/http-emitter`,
-      que no tenía versión compatible, ya no lo bloquea: se sustituyó por un emisor propio
-      (`Touch\Http\ResponseEmitter`) y no por el de `laminas/laminas-httphandlerrunner`, porque con ese un `echo` o
-      `dump()` en una ruta acababa en 500; así hay además una dependencia menos.
+- [x] Pasar `psr/http-message` a `^2.0`, junto con `league/route` a `^7.0` (la 5 no tiene soporte y la 6 lo pierde en
+      diciembre de 2026). league/route 7.0.0 tiene dos fallos que se arreglan en `Touch\Http\Router`:
+      `prepareRoutes()` registra también las rutas cuyo host, esquema o puerto no cumple la petición (dos rutas con el
+      mismo método y path en hosts distintos fallaban en todas las peticiones) y las rutas `OPTIONS` automáticas se
+      crean sin estrategia (toda respuesta a `OPTIONS` daba 500). Estas últimas, que además chocaban entre sí y con las
+      del usuario (también en la 5), ya no se registran: `Router` contesta `OPTIONS` al despachar, con los métodos de
+      las rutas que cumplen el path. El emisor propio (`Touch\Http\ResponseEmitter`) sustituyó a `lune/http-emitter`, y
+      no a `laminas/laminas-httphandlerrunner`, porque con ese un `echo` o `dump()` en una ruta acababa en 500.
 
 ## Más adelante
 
@@ -48,6 +52,9 @@ Sin fase asignada.
 
 - [ ] Sesiones, como plugin. Salió de la Fase 3: una API JSON suele usar tokens sin estado y nada depende de ellas.
 - [ ] Errores en HTML, con el plugin HTML (decisión 4 de la Fase 3).
+- [ ] Avisar a league/route de los fallos de la 7.0.0 (rutas que no cumplen host, esquema o puerto registradas igual, y
+      rutas `OPTIONS` automáticas que chocan entre sí y se crean sin estrategia) y quitar `prepareRoutes()` de
+      `Touch\Http\Router` cuando corrijan el primero. La respuesta a `OPTIONS` se queda como está.
 
 ## Decisiones pendientes
 
