@@ -19,12 +19,15 @@ final class Response
         return $response;
     }
 
+    /**
+     * @throws \JsonException if the data cannot be encoded as JSON (`NAN`, `INF`, invalid UTF-8, a resource...)
+     */
     public static function json(array|object $data, int $status = 200): GuzzleResponse
     {
         return new GuzzleResponse(
             $status,
             [ "Content-Type" => "application/json; charset=utf-8", ],
-            json_encode($data),
+            json_encode($data, JSON_THROW_ON_ERROR),
         );
     }
 }

@@ -554,6 +554,10 @@ $app->route()->get("/api/v1/json", fn () => Response::json(["message" => "It's o
 // return html or text plain, $status is optional and 200 is default value
 $app->route()->get("/html", fn () => Response::html("<h3>My first app</h3>", 200));
 ```
+
+If the data cannot be encoded as JSON (`NAN`, `INF`, invalid UTF-8), `Response::json()` throws a `JsonException`, which
+answers a `500` that is logged, see [Errors](#errors).
+
 #### Grouping routes
 Routes can be grouped ([see docs](https://route.thephpleague.com/7.x/routes/)); `Touch\Http\Route` lets you define
 a group in its own class.
@@ -731,6 +735,8 @@ Three members of these classes are `@internal`: `Application::__construct()` (cr
 - `Application::__construct()`, `Kernel::build()` and `Request::REJECTION` are `@internal`, see
   [Public API and versioning](#public-api-and-versioning).
 - `Kernel::getContainer()` before `Application::create()` throws a `LogicException` (before, an `Exception`).
+- `Response::json()` throws a `JsonException` when the data cannot be encoded as JSON. Before, it answered `200` with
+  an empty body.
 
 ## Upgrading from v1.0.4-alpha
 - Errors are `application/problem+json` (RFC 9457) instead of league/route's own format, and that includes the `404`

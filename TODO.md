@@ -37,7 +37,7 @@ pendientes.
       hecha con `new` lanzan `LogicException`. El README tiene la sección "Public API and versioning".
 - [x] Subir psalm de `errorLevel="7"` al 4, sin baseline ni supresiones: se arreglaron los 6 errores (retorno de
       `Application::config()`, contenedor de `Core\Factories\Config` tipado como `DI\Container`, `addDataSource()` de
-      Clockwork y tipo de las claves de `DatabaseConfig`) y quedan 7 avisos de nivel info.
+      Clockwork y tipo de las claves de `DatabaseConfig`) y quedan 6 avisos de nivel info.
 
 ## Dependencias
 
@@ -59,11 +59,10 @@ pendientes.
 
 Sin fase asignada.
 
-- [ ] Subir psalm al nivel 3: da 5 errores, 4 de `MoreSpecificReturnType` y `LessSpecificReturnStatement` en
-      `Core\Factories\ServerRequest` (los `with*()` de Guzzle no devuelven `Request`) y 1 de `PossiblyFalseArgument` en
-      `Response::json()` (`json_encode()` puede devolver `false`).
-- [ ] `Response::json()` responde `200` con el cuerpo vacío cuando `json_encode()` falla (un `NAN`, UTF-8 inválido):
-      debería lanzar, para que acabe en un `500` registrado.
+- [ ] Subir psalm al nivel 3: da 4 errores, de `MoreSpecificReturnType` y `LessSpecificReturnStatement`, en
+      `Core\Factories\ServerRequest` (los `with*()` de Guzzle no devuelven `Request`).
+- [x] `Response::json()` respondía `200` con el cuerpo vacío cuando `json_encode()` fallaba (un `NAN`, UTF-8 inválido):
+      ahora usa `JSON_THROW_ON_ERROR` y lanza `JsonException`, que acaba en un `500` registrado.
 - [ ] Contenedor compilado de PHP-DI (`$kernel->getBuilder()->enableCompilation()`): falla con "Cannot compile
       closures which use $this" por la entrada `path` de `Kernel`.
 - [ ] Sesiones, como plugin. Salió de la Fase 3: una API JSON suele usar tokens sin estado y nada depende de ellas.

@@ -5,12 +5,14 @@ namespace Touch\Tests\Integration;
 use GuzzleHttp\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Psr\Log\LoggerInterface;
 use stdClass;
 use Touch\Application;
 use Touch\Core\Kernel;
 use Touch\Exceptions\InvalidConfigException;
 use Touch\Http\Request;
 use Touch\Http\Response;
+use Touch\Tests\Integration\Fixtures\ArrayLogger;
 
 class CoreBehaviorTest extends TestCase
 {
@@ -99,6 +101,57 @@ class CoreBehaviorTest extends TestCase
         $this->assertSame(418, $response->getStatusCode());
         $this->assertSame('application/json; charset=utf-8', $response->getHeaderLine('Content-Type'));
         $this->assertSame('{"b":"x"}', (string) $response->getBody());
+    }
+
+    public static function dataThatIsNotJson(): array
+    {
+        return [
+            'NAN' => [['a' => NAN]],
+            'INF' => [['a' => INF]],
+            'invalid UTF-8' => [['name' => "\xB1\x31"]],
+            'a resource' => [['stream' => STDIN]],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('dataThatIsNotJson')]
+    public function json_response_throws_when_the_data_cannot_be_encoded(array $data): void
+    {
+        $this->expectException(\JsonException::class);
+        Response::json($data);
+    }
+
+    #[Test]
+    public function json_response_throws_when_the_data_is_deeper_than_512_levels(): void
+    {
+        $data = [];
+        for ($level = 0; $level < 513; $level++) {
+            $data = [$data];
+        }
+
+        $this->expectException(\JsonException::class);
+        Response::json($data);
+    }
+
+    #[Test]
+    public function a_route_that_returns_json_that_cannot_be_encoded_answers_a_logged_500(): void
+    {
+        $logger = new ArrayLogger();
+        $kernel = new Kernel('./tests/Integration/Fixtures/config.prod.yml');
+        $kernel->getBuilder()->addDefinitions([LoggerInterface::class => $logger]);
+        $app = Application::create($kernel);
+        $app->route()->get('/bad-json', fn() => Response::json(['name' => "\xB1\x31"]));
+
+        $response = $app->handle(new ServerRequest('GET', '/bad-json'));
+
+        $this->assertSame(500, $response->getStatusCode());
+        $this->assertSame('application/problem+json', $response->getHeaderLine('Content-Type'));
+        $this->assertSame(
+            '{"type":"about:blank","title":"Internal Server Error","status":500}',
+            (string) $response->getBody(),
+        );
+        $this->assertCount(1, $logger->records);
+        $this->assertInstanceOf(\JsonException::class, $logger->records[0]['context']['exception']);
     }
 
     #[Test]
