@@ -2,8 +2,8 @@
 
 namespace Touch\Core\Factories;
 
+use DI\Container;
 use Noodlehaus\Config as NoodlehausConfig;
-use Psr\Container\ContainerInterface;
 use Touch\Exceptions\ConfigNotFoundException;
 use Touch\Exceptions\InvalidConfigException;
 
@@ -18,13 +18,13 @@ final class Config
 
     public static function create(
         string $path,
-        ContainerInterface $container,
+        Container $container,
     ): NoodlehausConfig {
-        self::checkExistsConfig($path, $container);
+        self::checkExistsConfig($path);
         $config = NoodlehausConfig::load($path);
         $project_dir = dirname($path);
         $config->set('app.project_dir', $project_dir);
-        self::checkStructConfig($config, $container);
+        self::checkStructConfig($config);
 
         // EXIST MORE DEFINITIONS
         if ($config->has('definitions')) {
@@ -36,7 +36,7 @@ final class Config
 
     public static function addDefinitions(
         NoodlehausConfig $config,
-        ContainerInterface $container,
+        Container $container,
     ): void {
         $definitions = $config->get('definitions');
         if (!is_array($definitions)) {
@@ -61,7 +61,7 @@ final class Config
         }
     }
 
-    public static function checkStructConfig(NoodlehausConfig $config, ContainerInterface $container)
+    public static function checkStructConfig(NoodlehausConfig $config): void
     {
         if (
             !$config->has("env")
@@ -81,7 +81,7 @@ final class Config
             $config->set("debug", $config->get("env") === "local");
         }
     }
-    public static function checkExistsConfig(string $path, ContainerInterface $container)
+    public static function checkExistsConfig(string $path): string
     {
         if (file_exists($path)) {
             return $path;

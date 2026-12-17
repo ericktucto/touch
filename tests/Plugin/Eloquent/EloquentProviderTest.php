@@ -88,6 +88,15 @@ class EloquentProviderTest extends TestCase
     }
 
     #[Test]
+    public function a_numeric_first_connection_is_the_default_as_a_string(): void
+    {
+        $resolver = $this->resolver('numeric-first');
+
+        $this->assertSame('0', $resolver->getDefaultConnection());
+        $this->assertSame('1', $resolver->connection('1')->getName());
+    }
+
+    #[Test]
     public function sqlite_needs_a_path(): void
     {
         $this->expectException(\InvalidArgumentException::class);

@@ -1,0 +1,8 @@
+env: testing
+databases:
+  0:
+    driver: sqlite
+    path: ":memory:"
+  1:
+    driver: sqlite
+    path: ":memory:"

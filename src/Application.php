@@ -30,10 +30,9 @@ final class Application
     ) {}
 
     /**
-     * @template T1
-     * @return T1
+     * @return ($key is null ? \Noodlehaus\Config : mixed)
      */
-    public function config(?string $key = null, $default = null)
+    public function config(?string $key = null, mixed $default = null): mixed
     {
         /** @var \Noodlehaus\Config $config */
         $config = $this->getContainer()->get("config");

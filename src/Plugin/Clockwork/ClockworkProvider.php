@@ -2,6 +2,7 @@
 
 namespace Touch\Plugin\Clockwork;
 
+use Clockwork\DataSource\DataSourceInterface;
 use Clockwork\DataSource\EloquentDataSource;
 use Clockwork\Support\Vanilla\Clockwork;
 use DI\Container;
@@ -70,7 +71,7 @@ final class ClockworkProvider extends AbstractServiceProvider
 
         $application = new ApplicationDataSource($router);
         $router->wrap($application);
-        $clockwork->addDataSource($application);
+        $this->addDataSource($clockwork, $application);
 
         $known = $container instanceof Container ? $container->getKnownEntryNames() : [];
         if (in_array(Environment::class, $known, true)) {
@@ -81,13 +82,24 @@ final class ClockworkProvider extends AbstractServiceProvider
         }
     }
 
+    /**
+     * The vanilla wrapper forwards addDataSource() to Clockwork's own instance through __call(), which static analysis
+     * cannot see, and getClockwork() has no return type: the type is stated here so the call is still checked.
+     */
+    private function addDataSource(Clockwork $clockwork, DataSourceInterface $source): void
+    {
+        /** @var \Clockwork\Clockwork $inner */
+        $inner = $clockwork->getClockwork();
+        $inner->addDataSource($source);
+    }
+
     private function hookTwig(Clockwork $clockwork, ContainerInterface $container): void
     {
         /** @var Environment $twig */
         $twig = $container->get(Environment::class);
         $source = new TwigDataSource($twig);
         $source->listenToEvents();
-        $clockwork->addDataSource($source);
+        $this->addDataSource($clockwork, $source);
     }
 
     private function hookEloquent(Clockwork $clockwork, ContainerInterface $container): void
@@ -114,6 +126,6 @@ final class ClockworkProvider extends AbstractServiceProvider
             collectModelsActions: $modelDispatcher !== null,
         );
         $source->listenToEvents();
-        $clockwork->addDataSource($source);
+        $this->addDataSource($clockwork, $source);
     }
 }

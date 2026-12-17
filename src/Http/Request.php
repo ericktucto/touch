@@ -20,7 +20,12 @@ final class Request extends ServerRequest implements ServerRequestInterface
      */
     public const string REJECTION = 'touch.rejection';
 
-    public function query(?string $input = null, $default = null)
+    /**
+     * The query string: all of it as an array, or the value of `$input` (`$default` when it is not there).
+     *
+     * @return ($input is null ? array<array-key, mixed> : mixed)
+     */
+    public function query(?string $input = null, mixed $default = null): mixed
     {
         $query = $this->getQueryParams();
 
@@ -37,7 +42,7 @@ final class Request extends ServerRequest implements ServerRequestInterface
      *
      * @return ($input is null ? array<array-key, mixed> : mixed)
      */
-    public function body(?string $input = null, $default = null)
+    public function body(?string $input = null, mixed $default = null): mixed
     {
         $data = $this->bodyData();
 

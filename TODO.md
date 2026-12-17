@@ -35,8 +35,9 @@ pendientes.
       `Request::validate()` e `InputValidator`; `BadStructBasicConfig` y `NotExistsConfig` son ahora
       `InvalidConfigException` y `ConfigNotFoundException`, sin alias. `Kernel::getContainer()` y una `Application`
       hecha con `new` lanzan `LogicException`. El README tiene la sección "Public API and versioning".
-- [ ] Subir psalm de `errorLevel="7"` hacia 4–5: quedan 40 avisos de nivel info (tipos de retorno y de parámetros
-      que faltan, etc.).
+- [x] Subir psalm de `errorLevel="7"` al 4, sin baseline ni supresiones: se arreglaron los 6 errores (retorno de
+      `Application::config()`, contenedor de `Core\Factories\Config` tipado como `DI\Container`, `addDataSource()` de
+      Clockwork y tipo de las claves de `DatabaseConfig`) y quedan 7 avisos de nivel info.
 
 ## Dependencias
 
@@ -58,6 +59,13 @@ pendientes.
 
 Sin fase asignada.
 
+- [ ] Subir psalm al nivel 3: da 5 errores, 4 de `MoreSpecificReturnType` y `LessSpecificReturnStatement` en
+      `Core\Factories\ServerRequest` (los `with*()` de Guzzle no devuelven `Request`) y 1 de `PossiblyFalseArgument` en
+      `Response::json()` (`json_encode()` puede devolver `false`).
+- [ ] `Response::json()` responde `200` con el cuerpo vacío cuando `json_encode()` falla (un `NAN`, UTF-8 inválido):
+      debería lanzar, para que acabe en un `500` registrado.
+- [ ] Contenedor compilado de PHP-DI (`$kernel->getBuilder()->enableCompilation()`): falla con "Cannot compile
+      closures which use $this" por la entrada `path` de `Kernel`.
 - [ ] Sesiones, como plugin. Salió de la Fase 3: una API JSON suele usar tokens sin estado y nada depende de ellas.
 - [ ] Errores en HTML, con el plugin HTML (decisión 4 de la Fase 3).
 - [ ] Avisar a league/route de los fallos de la 7.0.0 (rutas que no cumplen host, esquema o puerto registradas igual, y

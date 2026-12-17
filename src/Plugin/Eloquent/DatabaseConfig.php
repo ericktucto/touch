@@ -9,7 +9,12 @@ namespace Touch\Plugin\Eloquent;
  */
 final class DatabaseConfig
 {
-    /** @var array<string, array<string, mixed>> */
+    /**
+     * PHP turns a numeric name such as `"0"` into the int 0 when it is used as a key, so the names are not always
+     * strings: cast them where a string is needed.
+     *
+     * @var array<array-key, array<string, mixed>>
+     */
     private array $connections = [];
     private string $default;
 
@@ -46,7 +51,7 @@ final class DatabaseConfig
     }
 
     /**
-     * @return array<string, array<string, mixed>>
+     * @return array<array-key, array<string, mixed>> By name; a numeric name is an int key
      */
     public function connections(): array
     {

@@ -17,10 +17,10 @@ use Twig\Profiler\Profile;
 final class TwigDataSource extends DataSource
 {
     // Twig environment instance
-    private $twig;
+    private Environment $twig;
 
     // Twig profile instance
-    private $profile;
+    private ?Profile $profile = null;
 
     // Create a new data source, takes Twig instance as an argument
     public function __construct(Environment $twig)
@@ -29,7 +29,7 @@ final class TwigDataSource extends DataSource
     }
 
     // Register the Twig profiler extension
-    public function listenToEvents()
+    public function listenToEvents(): void
     {
         $this->twig->addExtension(
             new ProfilerExtension(($this->profile = new Profile())),
@@ -38,7 +38,7 @@ final class TwigDataSource extends DataSource
 
     // Adds rendered views to the request
     #[\Override]
-    public function resolve(Request $request)
+    public function resolve(Request $request): Request
     {
         $timeline = (new ProfilerClockworkDumper())->dump($this->profile);
 

@@ -30,7 +30,7 @@ final class EloquentProvider extends AbstractServiceProvider
 
                 $capsule = new Manager();
                 foreach ($config->connections() as $name => $connection) {
-                    $capsule->addConnection($connection, $name);
+                    $capsule->addConnection($connection, (string) $name);
                 }
                 $capsule->getDatabaseManager()->setDefaultConnection($config->defaultName());
                 return $capsule;
