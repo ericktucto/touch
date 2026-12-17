@@ -31,9 +31,6 @@ Sin fase asignada.
 
 - [ ] Subir psalm al nivel 3: da 4 errores, de `MoreSpecificReturnType` y `LessSpecificReturnStatement`, en
       `Core\Factories\ServerRequest` (los `with*()` de Guzzle no devuelven `Request`).
-- [ ] Subir `actions/checkout` (v4.4.0) y `actions/cache` (v4.3.0) a una versión mayor que use Node 24, fijada a
-      SHA como ahora. Funcionan, pero GitHub avisa en cada ejecución de que Node 20 está obsoleto y los fuerza a
-      Node 24. Revisar en sus notas de versión qué cambia.
 - [ ] Contenedor compilado de PHP-DI (`$kernel->getBuilder()->enableCompilation()`): falla con "Cannot compile
       closures which use $this" por la entrada `path` de `Kernel`.
 - [ ] Sesiones, como plugin. Salió de la Fase 3: una API JSON suele usar tokens sin estado y nada depende de ellas.
@@ -226,3 +223,11 @@ con soporte.
       no a `laminas/laminas-httphandlerrunner`, porque con ese un `echo` o `dump()` en una ruta acababa en 500.
 
 Publicada en Packagist como `v1.1.0`.
+
+### Tras `v1.1.0`: mantenimiento
+
+- [x] `actions/checkout` pasa de v4.4.0 a v7.0.1 y `actions/cache` de v4.3.0 a v6.1.0, fijadas a SHA. Las dos usan
+      Node 24, así que GitHub deja de avisar de que Node 20 está obsoleto (`setup-php` 2.41.0 ya lo usaba). Las
+      versiones mayores no cambian nada aquí: checkout v6 guarda las credenciales en un archivo aparte (los workflows
+      usan `persist-credentials: false`), checkout v7 bloquea el checkout de PRs de forks en `pull_request_target` y
+      `workflow_run` (no se usan) y cache v6 solo migra a ESM. No afecta al paquete: los workflows no se publican.
