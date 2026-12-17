@@ -22,8 +22,9 @@ Sirve a tres propósitos a la vez, y cada decisión debe respetar los tres:
 
 ## Ahora
 
-Primera estable publicada como `v1.1.0`. Desde aquí Touch sigue SemVer (sección "Public API and versioning" del
-README): un cambio que rompa la API pública espera a una 2.0. Lo pendiente está en "Más adelante".
+Primera estable publicada como `v1.1.0`, y `v1.1.1` con el contenedor compilado de PHP-DI. Desde `v1.1.0` Touch
+sigue SemVer (sección "Public API and versioning" del README): un cambio que rompa la API pública espera a una
+2.0. Lo pendiente está en "Más adelante".
 
 ## Más adelante
 
@@ -227,7 +228,7 @@ con soporte.
 
 Publicada en Packagist como `v1.1.0`.
 
-### Tras `v1.1.0`: mantenimiento
+### `v1.1.1`: mantenimiento
 
 - [x] `actions/checkout` pasa de v4.4.0 a v7.0.1 y `actions/cache` de v4.3.0 a v6.1.0, fijadas a SHA. Las dos usan
       Node 24, así que GitHub deja de avisar de que Node 20 está obsoleto (`setup-php` 2.41.0 ya lo usaba). Las
@@ -241,3 +242,5 @@ Publicada en Packagist como `v1.1.0`.
       Tests en las dos suites, con uno de punta a punta en el servidor embebido: la primera petición escribe el
       archivo compilado y la segunda lo carga. Cada test usa su propio nombre de clase, porque PHP-DI no vuelve a
       cargar una clase compilada que ya existe en el proceso. README con la sección "Compiled container".
+
+Publicada en Packagist como `v1.1.1`.
