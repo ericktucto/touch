@@ -18,8 +18,12 @@ use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use Throwable;
 
-/** @api */
-class Router extends LeagueRouter
+/**
+ * league/route's router, with wrap() and middleware given as class names or container aliases.
+ *
+ * @api
+ */
+final class Router extends LeagueRouter
 {
     private const string INVALID = 'Middleware must be a class name, a container alias or an instance of '
         . MiddlewareInterface::class;

@@ -12,7 +12,6 @@ use Touch\Http\InputValidator;
 use Touch\Http\Request;
 use Touch\Http\Response;
 use Touch\Http\ValidationException;
-use Touch\Http\ValidRequest;
 use Touch\Tests\Integration\Fixtures\ArrayLogger;
 use Valitron\Validator;
 
@@ -453,25 +452,5 @@ class ValidationTest extends TestCase
 
         $this->assertSame(500, $app->handle(new Request('POST', '/boom'))->getStatusCode());
         $this->assertCount(1, $logger->records);
-    }
-
-    #[Test]
-    public function the_valid_request_trait_validates_arrays_and_objects(): void
-    {
-        $subject = new class {
-            use ValidRequest {
-                validate as public;
-            }
-
-            public function errors(): array
-            {
-                return $this->valitron->errors();
-            }
-        };
-
-        $this->assertTrue($subject->validate(['email' => 'a@b.co'], ['email' => ['required', 'email']]));
-        $this->assertTrue($subject->validate((object) ['email' => 'a@b.co'], ['email' => ['required', 'email']]));
-        $this->assertFalse($subject->validate(['email' => 'nope'], ['email' => ['required', 'email']]));
-        $this->assertSame(['email' => ['Email is not a valid email address']], $subject->errors());
     }
 }

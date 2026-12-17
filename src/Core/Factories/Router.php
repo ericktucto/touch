@@ -6,7 +6,12 @@ use Psr\Container\ContainerInterface;
 use Touch\Http\Router as HttpRouter;
 use Touch\Http\TouchStrategy;
 
-class Router
+/**
+ * Builds the router with the Touch strategy.
+ *
+ * @internal
+ */
+final class Router
 {
     public static function create(
         TouchStrategy $strategy,

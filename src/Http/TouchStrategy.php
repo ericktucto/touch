@@ -14,14 +14,18 @@ use Psr\Log\LoggerInterface;
 use Throwable;
 use Touch\Log\ErrorLogLogger;
 
-/** @api */
-class TouchStrategy extends JsonStrategy
+/**
+ * league/route's JSON strategy with the errors of Touch (problem+json, 404 and 405 included).
+ *
+ * @api
+ */
+final class TouchStrategy extends JsonStrategy
 {
-    protected LoggerInterface $logger;
+    private LoggerInterface $logger;
 
     public function __construct(
         ResponseFactoryInterface $responseFactory,
-        protected bool $debug = false,
+        private bool $debug = false,
         int $jsonFlags = 0,
         ?LoggerInterface $logger = null,
     ) {

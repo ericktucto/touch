@@ -16,8 +16,9 @@ use Touch\Core\Contracts\TerminableProvider;
 use Touch\Core\Factories\ServerRequest as ServerRequestFactory;
 use Touch\Core\Factories\TouchStrategy as TouchStrategyFactory;
 use Touch\Core\Kernel;
-use Touch\Exceptions\NotExistsConfig;
+use Touch\Exceptions\ConfigNotFoundException;
 use Touch\Http\Request;
+use Touch\Http\Router;
 use Touch\Http\TouchStrategy;
 
 class CoreFixesTest extends TestCase
@@ -93,8 +94,8 @@ class CoreFixesTest extends TestCase
         $kernel->build();
         try {
             $kernel->getContainer()->get('config');
-            $this->fail('Expected NotExistsConfig');
-        } catch (NotExistsConfig $e) {
+            $this->fail('Expected ConfigNotFoundException');
+        } catch (ConfigNotFoundException $e) {
             $this->assertStringContainsString('./tests/Integration/Fixtures/nope/missing.yml', $e->getMessage());
         }
     }
@@ -106,8 +107,8 @@ class CoreFixesTest extends TestCase
         $kernel->build();
         try {
             $kernel->getContainer()->get('config');
-            $this->fail('Expected NotExistsConfig');
-        } catch (NotExistsConfig $e) {
+            $this->fail('Expected ConfigNotFoundException');
+        } catch (ConfigNotFoundException $e) {
             $this->assertStringContainsString('./tests/Integration/Fixtures/nope/config.yml', $e->getMessage());
         }
     }
@@ -191,6 +192,37 @@ class CoreFixesTest extends TestCase
 
         $this->expectException(\LogicException::class);
         $kernel->build();
+    }
+
+    #[Test]
+    public function the_container_of_a_kernel_that_was_not_built_throws(): void
+    {
+        $kernel = new Kernel('./tests/Integration/Fixtures/config.yml');
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('Application::create()');
+        $kernel->getContainer();
+    }
+
+    #[Test]
+    public function an_application_made_with_new_has_no_kernel(): void
+    {
+        $request = new ServerRequest('GET', '/');
+        $app = new Application(new Router(), $request);
+        $calls = [
+            'getContainer' => fn() => $app->getContainer(),
+            'config' => fn() => $app->config('env'),
+            'terminate' => fn() => $app->terminate($request, new PsrResponse()),
+        ];
+
+        foreach ($calls as $name => $call) {
+            try {
+                $call();
+                $this->fail("Expected {$name}() to throw");
+            } catch (\LogicException $e) {
+                $this->assertSame('Create the application with Application::create()', $e->getMessage());
+            }
+        }
     }
 
     #[Test]

@@ -14,13 +14,13 @@ use Twig\Profiler\Profile;
  *
  * @internal
  */
-class TwigDataSource extends DataSource
+final class TwigDataSource extends DataSource
 {
     // Twig environment instance
-    protected $twig;
+    private $twig;
 
     // Twig profile instance
-    protected $profile;
+    private $profile;
 
     // Create a new data source, takes Twig instance as an argument
     public function __construct(Environment $twig)

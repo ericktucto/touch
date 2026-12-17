@@ -10,8 +10,12 @@ use Twig\Loader\FilesystemLoader;
 
 use function DI\factory;
 
-/** @api */
-class TwigProvider extends AbstractServiceProvider
+/**
+ * Twig: registers `Twig\Environment` with the views folder of the `views` config key.
+ *
+ * @api
+ */
+final class TwigProvider extends AbstractServiceProvider
 {
     /**
      * @param array<string, mixed> $options Options for Twig\Environment (cache, debug, strict_variables...).

@@ -9,6 +9,8 @@ use Throwable;
 /**
  * Default logger: writes to PHP's error_log(), which goes to stderr under FPM or Docker. Replace it by registering
  * a Psr\Log\LoggerInterface in the container.
+ *
+ * @internal
  */
 final class ErrorLogLogger extends AbstractLogger
 {

@@ -7,7 +7,12 @@ use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Log\LoggerInterface;
 use Touch\Http\TouchStrategy as Strategy;
 
-class TouchStrategy
+/**
+ * Builds the Touch strategy: debug from the config and the PSR-3 logger of the container, if there is one.
+ *
+ * @internal
+ */
+final class TouchStrategy
 {
     public static function create(ContainerInterface $container): Strategy
     {

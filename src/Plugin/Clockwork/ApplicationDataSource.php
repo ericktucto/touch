@@ -22,7 +22,7 @@ final class ApplicationDataSource implements DataSourceInterface, MiddlewareInte
 {
     private ?ServerRequestInterface $incoming = null;
 
-    public function __construct(protected Router $router) {}
+    public function __construct(private Router $router) {}
 
     #[\Override]
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
@@ -46,7 +46,7 @@ final class ApplicationDataSource implements DataSourceInterface, MiddlewareInte
      * is only described, never resolved: resolving it would build the controller, which the request may never have
      * reached (e.g. a middleware answered 403). A failure here must never break the request being profiled.
      */
-    protected function getController(): ?string
+    private function getController(): ?string
     {
         try {
             if ($this->incoming === null) {

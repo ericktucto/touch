@@ -20,6 +20,7 @@ templates, a database ORM and debugging tools are optional [plugins](#plugins).
   - [Ecosystem](#ecosystem)
     - [Routing](#routing)
     - [Middleware](#middleware)
+  - [Public API and versioning](#public-api-and-versioning)
   - [Upgrading from v1.0.5-alpha](#upgrading-from-v105-alpha)
   - [Upgrading from v1.0.4-alpha](#upgrading-from-v104-alpha)
   - [Upgrading from v1.0.3-alpha](#upgrading-from-v103-alpha)
@@ -38,8 +39,9 @@ env: local # required: local, testing or production
 ```
 
 `env` is required and must be one of `local`, `testing` or `production`; any other value (or a missing key)
-throws `BadStructBasicConfig`. Error details and the optional Whoops and Clockwork plugins depend on the `debug` key
-instead, see [Errors](#errors) and [Plugins](#plugins).
+throws `Touch\Exceptions\InvalidConfigException`, and a config file that does not exist throws
+`Touch\Exceptions\ConfigNotFoundException`. Error details and the optional Whoops and Clockwork plugins depend on the
+`debug` key instead, see [Errors](#errors) and [Plugins](#plugins).
 
 ### 2. Create index.php file
 
@@ -80,7 +82,7 @@ databases:
     path: ./database.sqlite
 ```
 
-`debug` must be a boolean (`true` or `false`), otherwise `BadStructBasicConfig` is thrown. When omitted it is `true`
+`debug` must be a boolean (`true` or `false`), otherwise `InvalidConfigException` is thrown. When omitted it is `true`
 only with `env: local`. Never set it to `true` in production: it exposes exception details to clients.
 
 ## Errors
@@ -525,6 +527,19 @@ if ($users->exists($data["email"])) {
 }
 ```
 
+Outside a request (a command, a queue job, an imported file) use `Touch\Http\InputValidator` with the same rules:
+`(new InputValidator($rules))->validate($data)` returns only the fields that have rules and throws the same
+`ValidationException`, whose `errors()` method gives the messages of each field.
+
+```php
+<?php
+// code ...
+use Touch\Http\InputValidator;
+
+$validator = new InputValidator(["email" => ["required", "email"], "age" => ["integer", ["min", 18]]]);
+$data = $validator->validate($row); // only `email` and `age`
+```
+
 #### Response class
 A route handler returns a `Psr\Http\Message\ResponseInterface`
 ([see doc](https://route.thephpleague.com/7.x/usage/)); `Touch\Http\Response` builds the common ones:
@@ -647,6 +662,39 @@ $app->route()->group('/api', new ApiRoutes, 'throttle.api');
 $app->route()->post('/login', [AuthController::class, 'login'])->lazyMiddleware('throttle.login');
 ```
 
+## Public API and versioning
+From the first stable release Touch follows [semantic versioning](https://semver.org): a minor or patch release does
+not break the public API, and only a major one can.
+
+- What is marked `@api` in its docblock is public API and does not break within 1.x: the classes and interfaces, with
+  their public methods and constants (and the protected ones of the classes meant to be extended).
+- What is marked `@internal`, a whole class or a member of an `@api` class, can change or disappear in any version.
+  Static analysers such as Psalm and PHPStan can report it when your code uses it.
+- Public classes are `final` unless they are an extension point: compose them or wrap them instead of extending them.
+  The extension points are service providers (`ServiceProvider`, `TerminableProvider` and the base class
+  `AbstractServiceProvider`), `Route` and PSR-15 middleware. The exceptions can be extended too.
+- Besides the `@api` classes, the public API includes the types of the packages Touch is built on: PHP-DI's
+  `Container` and `ContainerBuilder`, Guzzle's PSR-7 messages, and league/route's router, routes and groups (`Router`
+  extends league/route's router, so all its methods are available). Touch moves to a new major version of those
+  packages only in a new major version of its own.
+
+The `@api` classes, by namespace:
+
+| Namespace | Classes |
+|---|---|
+| `Touch` | `Application` |
+| `Touch\Core` | `Kernel` |
+| `Touch\Core\Contracts` | `ServiceProvider`, `TerminableProvider`, `AbstractServiceProvider` |
+| `Touch\Http` | `Request`, `Response`, `Route`, `Router`, `TouchStrategy`, `InputValidator`, `ValidationException` |
+| `Touch\Exceptions` | `InvalidConfigException`, `ConfigNotFoundException`, `MissingPackageException` |
+| `Touch\Plugin\Twig` | `TwigProvider`, `EngineTemplate` |
+| `Touch\Plugin\Eloquent` | `EloquentProvider` |
+| `Touch\Plugin\Whoops` | `WhoopsProvider` |
+| `Touch\Plugin\Clockwork` | `ClockworkProvider` |
+
+Three members of these classes are `@internal`: `Application::__construct()` (create the application with
+`Application::create()`), `Kernel::build()` (`Application::create()` calls it) and `Request::REJECTION`.
+
 ## Upgrading from v1.0.5-alpha
 - `symfony/yaml` 6 is no longer supported: Touch needs 7.4, or 8.1 and later. Two things can break a `config.yml` that
   worked with version 6:
@@ -668,6 +716,21 @@ $app->route()->post('/login', [AuthController::class, 'login'])->lazyMiddleware(
 - The automatic answers to `OPTIONS` are no longer registered routes, so they cannot clash with yours:
   `GET /users/{id}` with `POST /users/{user}` used to answer `500` on every request of the application. Their `Allow`
   header lists the methods of every route that meets the path.
+- The `Touch\Http\ValidRequest` trait is gone. In a route or a controller use `$request->validate($rules, $data)`;
+  outside a request use `InputValidator`, see [Validation](#validation). Both throw a `ValidationException`, which
+  answers `422`, instead of returning `false`, and return only the fields that have rules.
+- Two exceptions have new names, with no alias for the old ones: `Touch\Exceptions\BadStructBasicConfig` is now
+  `InvalidConfigException` and `Touch\Exceptions\NotExistsConfig` is now `ConfigNotFoundException`. Their constructors
+  are the ones of `Exception`.
+- These classes are now `final`: `Application`, `Kernel`, `Request`, `Response`, `Router`, `TouchStrategy`,
+  `TwigProvider`, `EngineTemplate`, `EloquentProvider`, `WhoopsProvider` and `ClockworkProvider`. Compose them instead
+  of extending them, as [Public API and versioning](#public-api-and-versioning) explains. Their `protected` members
+  are now `private`.
+- `Touch\Http\ThrowableHandler`, the classes of `Touch\Core\Factories` and `Touch\Plugin\Clockwork\TwigDataSource`
+  are `@internal` and are `final` too.
+- `Application::__construct()`, `Kernel::build()` and `Request::REJECTION` are `@internal`, see
+  [Public API and versioning](#public-api-and-versioning).
+- `Kernel::getContainer()` before `Application::create()` throws a `LogicException` (before, an `Exception`).
 
 ## Upgrading from v1.0.4-alpha
 - Errors are `application/problem+json` (RFC 9457) instead of league/route's own format, and that includes the `404`

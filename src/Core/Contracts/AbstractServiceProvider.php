@@ -6,6 +6,11 @@ use DI\ContainerBuilder;
 use Psr\Container\ContainerInterface;
 use Touch\Exceptions\MissingPackageException;
 
+/**
+ * Base class for service providers: empty register() and boot(), and requirePackage() for optional packages.
+ *
+ * @api
+ */
 abstract class AbstractServiceProvider implements ServiceProvider
 {
     #[\Override]

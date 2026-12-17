@@ -16,8 +16,10 @@ use Throwable;
  * headers and message (as `detail`); a ValidationException also adds the `errors` member, always a JSON object, after
  * `detail`. Anything else becomes a generic 500 so internal details never leak, unless debug is enabled (then the
  * `exception` member is added). Only the 500s are logged.
+ *
+ * @internal
  */
-class ThrowableHandler implements MiddlewareInterface
+final class ThrowableHandler implements MiddlewareInterface
 {
     private const string GENERIC_BODY = '{"type":"about:blank","title":"Internal Server Error","status":500}';
 

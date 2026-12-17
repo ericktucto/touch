@@ -27,7 +27,7 @@ use function DI\factory;
  *
  * @api
  */
-class ClockworkProvider extends AbstractServiceProvider
+final class ClockworkProvider extends AbstractServiceProvider
 {
     /**
      * @param array<string, mixed> $options Clockwork vanilla options (see

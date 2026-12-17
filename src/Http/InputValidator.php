@@ -13,6 +13,10 @@ use Valitron\Validator;
  *
  * `*` is expanded here to the items that arrived (`a.0.b`, `a.1.b`...) instead of using Valitron's: it skips 0, '' and
  * false inside a list, so `{"items": [{"price": 0}]}` would pass a `min` of 5. The error also tells which item failed.
+ *
+ * Request::validate() uses it with the data of the request; use it directly to validate data from anywhere else.
+ *
+ * @api
  */
 final class InputValidator
 {

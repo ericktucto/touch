@@ -8,7 +8,7 @@ use PHPUnit\Framework\Attributes\Test;
 use stdClass;
 use Touch\Application;
 use Touch\Core\Kernel;
-use Touch\Exceptions\BadStructBasicConfig;
+use Touch\Exceptions\InvalidConfigException;
 use Touch\Http\Request;
 use Touch\Http\Response;
 
@@ -31,7 +31,7 @@ class CoreBehaviorTest extends TestCase
     {
         $kernel = new Kernel("./tests/Integration/Fixtures/BadConfigs/{$file}");
         $kernel->build();
-        $this->expectException(BadStructBasicConfig::class);
+        $this->expectException(InvalidConfigException::class);
         $this->expectExceptionMessage($messagePart);
         $kernel->getContainer()->get('config');
     }

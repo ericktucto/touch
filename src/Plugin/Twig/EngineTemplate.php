@@ -11,9 +11,9 @@ use Twig\Environment;
  *
  * @api
  */
-class EngineTemplate
+final class EngineTemplate
 {
-    public function __construct(protected Environment $twig) {}
+    public function __construct(private Environment $twig) {}
 
     /**
      * @param array<string, mixed> $data

@@ -4,24 +4,29 @@ namespace Touch\Core;
 
 use DI\Container;
 use DI\ContainerBuilder;
-use Exception;
 use Touch\Core\Contracts\ServiceProvider;
 use Touch\Core\Factories\Config as ConfigFactory;
 
 use function DI\factory;
 
-class Kernel
+/**
+ * Collects the config path, the container definitions and the service providers of an application. Hand it to
+ * Application::create() to build the container.
+ *
+ * @api
+ */
+final class Kernel
 {
-    protected ?Container $container = null;
-    protected string $projectPath;
-    protected string $nameConfig;
-    protected ContainerBuilder $builder;
+    private ?Container $container = null;
+    private string $projectPath;
+    private string $nameConfig;
+    private ContainerBuilder $builder;
 
     /** @var ServiceProvider[] */
-    protected array $providers = [];
+    private array $providers = [];
 
     /** True once build() starts: providers can no longer be added. */
-    protected bool $building = false;
+    private bool $building = false;
 
     public function __construct(string $projectPath)
     {
@@ -41,7 +46,7 @@ class Kernel
         $this->builder = $builder;
     }
 
-    protected function makePath(string $path): string
+    private function makePath(string $path): string
     {
         if (is_file($path)) {
             return dirname($path);
@@ -92,6 +97,11 @@ class Kernel
         return array_values($this->providers);
     }
 
+    /**
+     * Registers the providers and builds the container.
+     *
+     * @internal Application::create() calls it: calling it before builds the container twice.
+     */
     public function build(): void
     {
         $this->building = true;
@@ -108,7 +118,7 @@ class Kernel
     public function getContainer(): Container
     {
         if (!$this->container) {
-            throw new Exception("Done build kernel first");
+            throw new \LogicException('Build the kernel first: call Application::create()');
         }
         return $this->container;
     }

@@ -7,7 +7,12 @@ use League\Route\Http\Exception\BadRequestException;
 use Psr\Http\Message\ServerRequestInterface;
 use Touch\Http\Request;
 
-class ServerRequest
+/**
+ * Builds the request of the current call from PHP's globals.
+ *
+ * @internal
+ */
+final class ServerRequest
 {
     private const array FORM_TYPES = ['application/x-www-form-urlencoded', 'multipart/form-data'];
 

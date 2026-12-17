@@ -10,8 +10,12 @@ use Whoops\Run;
 
 use function DI\factory;
 
-/** @api */
-class WhoopsProvider extends AbstractServiceProvider
+/**
+ * Whoops error pages. It only activates when the `debug` config key is true.
+ *
+ * @api
+ */
+final class WhoopsProvider extends AbstractServiceProvider
 {
     #[\Override]
     public function register(ContainerBuilder $builder): void

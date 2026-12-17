@@ -11,8 +11,12 @@ use Touch\Core\Contracts\AbstractServiceProvider;
 
 use function DI\factory;
 
-/** @api */
-class EloquentProvider extends AbstractServiceProvider
+/**
+ * Eloquent ORM: builds the connections of the `databases` config key and gives the models their connection resolver.
+ *
+ * @api
+ */
+final class EloquentProvider extends AbstractServiceProvider
 {
     #[\Override]
     public function register(ContainerBuilder $builder): void

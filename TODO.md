@@ -27,6 +27,14 @@ pendientes.
 
 ## Calidad
 
+- [x] Congelar la API pública antes de la primera estable. Todas las clases, interfaces y traits de `src` llevan
+      `@api` o `@internal` en el docblock (y son internos `Application::__construct()`, `Kernel::build()` y
+      `Request::REJECTION`). `PublicApiTest` lo vigila leyendo el código, sin cargar las clases: fija la lista de
+      clases `@api` y la contrasta con la tabla del README, y exige que toda clase concreta sea `final` salvo las
+      cuatro excepciones (lo `protected` propio pasa a `private`). Se borró el trait `ValidRequest`, que reemplazan
+      `Request::validate()` e `InputValidator`; `BadStructBasicConfig` y `NotExistsConfig` son ahora
+      `InvalidConfigException` y `ConfigNotFoundException`, sin alias. `Kernel::getContainer()` y una `Application`
+      hecha con `new` lanzan `LogicException`. El README tiene la sección "Public API and versioning".
 - [ ] Subir psalm de `errorLevel="7"` hacia 4–5: quedan 40 avisos de nivel info (tipos de retorno y de parámetros
       que faltan, etc.).
 

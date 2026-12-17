@@ -5,10 +5,18 @@ namespace Touch\Http;
 use GuzzleHttp\Psr7\ServerRequest;
 use Psr\Http\Message\ServerRequestInterface;
 
-class Request extends ServerRequest implements ServerRequestInterface
+/**
+ * The request of the current call: Guzzle's server request with helpers to read the query, the body and to validate
+ * them.
+ *
+ * @api
+ */
+final class Request extends ServerRequest implements ServerRequestInterface
 {
     /**
      * Attribute with the exception to answer instead of running a route, for a request that could not be read.
+     *
+     * @internal It is how the request factory tells the router to answer 400: not a way for your code to do it.
      */
     public const string REJECTION = 'touch.rejection';
 

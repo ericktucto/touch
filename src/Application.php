@@ -10,13 +10,23 @@ use Touch\Core\Kernel;
 use Touch\Http\ResponseEmitter;
 use Touch\Http\Router;
 
-class Application
+/**
+ * The entry point of a Touch application: build it with Application::create() and call run() from the front
+ * controller.
+ *
+ * @api
+ */
+final class Application
 {
-    protected Kernel $kernel;
+    private ?Kernel $kernel = null;
 
+    /**
+     * @internal Create the application with Application::create(): it makes this class through the container, and
+     *           with `new` the application has no kernel.
+     */
     public function __construct(
-        protected Router $router,
-        protected ServerRequestInterface $server,
+        private Router $router,
+        private ServerRequestInterface $server,
     ) {}
 
     /**
@@ -47,7 +57,7 @@ class Application
 
     public function getContainer(): Container
     {
-        return $this->kernel->getContainer();
+        return $this->kernel()->getContainer();
     }
 
     public function route(): Router
@@ -62,17 +72,25 @@ class Application
 
     public function terminate(ServerRequestInterface $request, ResponseInterface $response): void
     {
-        foreach ($this->kernel->getProviders() as $provider) {
+        foreach ($this->kernel()->getProviders() as $provider) {
             if ($provider instanceof TerminableProvider) {
                 $provider->terminate($request, $response);
             }
         }
     }
 
-    public function run()
+    public function run(): void
     {
         $response = $this->router->handle($this->server);
         (new ResponseEmitter())->emit($response);
         $this->terminate($this->server, $response);
+    }
+
+    /**
+     * @throws \LogicException if the application was made with `new` and has no kernel
+     */
+    private function kernel(): Kernel
+    {
+        return $this->kernel ?? throw new \LogicException('Create the application with Application::create()');
     }
 }

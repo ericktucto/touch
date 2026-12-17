@@ -4,7 +4,12 @@ namespace Touch\Http;
 
 use GuzzleHttp\Psr7\Response as GuzzleResponse;
 
-class Response
+/**
+ * Shortcuts to build HTML and JSON responses.
+ *
+ * @api
+ */
+final class Response
 {
     public static function html(string $html, int $status = 200): GuzzleResponse
     {
