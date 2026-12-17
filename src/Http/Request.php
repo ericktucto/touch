@@ -3,11 +3,14 @@
 namespace Touch\Http;
 
 use GuzzleHttp\Psr7\ServerRequest;
+use Psr\Http\Message\MessageInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Message\StreamInterface;
+use Psr\Http\Message\UriInterface;
 
 /**
  * The request of the current call: Guzzle's server request with helpers to read the query, the body and to validate
- * them.
+ * them. It is immutable, as any PSR-7 request: the `with*()` methods give a copy that is a `Request` too.
  *
  * @api
  */
@@ -68,6 +71,101 @@ final class Request extends ServerRequest implements ServerRequestInterface
         return (new InputValidator($rules))->validate($data ?? $this->body());
     }
 
+    // Guzzle types the result of these as PSR-7 interfaces, so a chained call loses body(), validate() and the rest of
+    // Request. They do the same as Guzzle's, only the return type is narrower: see copy().
+    // The parameters keep Guzzle's names, so named arguments work as before. PSR-7 calls the first one of
+    // withAttribute(), withoutAttribute() and the header methods `$name` and Guzzle `$attribute` or `$header`: psalm
+    // reports a ParamNameMismatch whichever name is used, so it is suppressed in those five methods only.
+
+    #[\Override]
+    public function withUploadedFiles(array $uploadedFiles): static
+    {
+        return $this->copy(parent::withUploadedFiles($uploadedFiles));
+    }
+
+    #[\Override]
+    public function withCookieParams(array $cookies): static
+    {
+        return $this->copy(parent::withCookieParams($cookies));
+    }
+
+    #[\Override]
+    public function withQueryParams(array $query): static
+    {
+        return $this->copy(parent::withQueryParams($query));
+    }
+
+    #[\Override]
+    public function withParsedBody($data): static
+    {
+        return $this->copy(parent::withParsedBody($data));
+    }
+
+    /** @psalm-suppress ParamNameMismatch PSR-7 and Guzzle name the parameter differently */
+    #[\Override]
+    public function withAttribute($attribute, $value): static
+    {
+        return $this->copy(parent::withAttribute($attribute, $value));
+    }
+
+    /** @psalm-suppress ParamNameMismatch PSR-7 and Guzzle name the parameter differently */
+    #[\Override]
+    public function withoutAttribute($attribute): static
+    {
+        return $this->copy(parent::withoutAttribute($attribute));
+    }
+
+    #[\Override]
+    public function withRequestTarget($requestTarget): static
+    {
+        return $this->copy(parent::withRequestTarget($requestTarget));
+    }
+
+    #[\Override]
+    public function withMethod($method): static
+    {
+        return $this->copy(parent::withMethod($method));
+    }
+
+    #[\Override]
+    public function withUri(UriInterface $uri, $preserveHost = false): static
+    {
+        return $this->copy(parent::withUri($uri, $preserveHost));
+    }
+
+    #[\Override]
+    public function withProtocolVersion($version): static
+    {
+        return $this->copy(parent::withProtocolVersion($version));
+    }
+
+    /** @psalm-suppress ParamNameMismatch PSR-7 and Guzzle name the parameter differently */
+    #[\Override]
+    public function withHeader($header, $value): static
+    {
+        return $this->copy(parent::withHeader($header, $value));
+    }
+
+    /** @psalm-suppress ParamNameMismatch PSR-7 and Guzzle name the parameter differently */
+    #[\Override]
+    public function withAddedHeader($header, $value): static
+    {
+        return $this->copy(parent::withAddedHeader($header, $value));
+    }
+
+    /** @psalm-suppress ParamNameMismatch PSR-7 and Guzzle name the parameter differently */
+    #[\Override]
+    public function withoutHeader($header): static
+    {
+        return $this->copy(parent::withoutHeader($header));
+    }
+
+    #[\Override]
+    public function withBody(StreamInterface $body): static
+    {
+        return $this->copy(parent::withBody($body));
+    }
+
     /**
      * @return array<array-key, mixed>
      */
@@ -82,5 +180,15 @@ final class Request extends ServerRequest implements ServerRequestInterface
         $json = json_decode((string) $this->getBody(), true);
 
         return is_array($json) ? $json : [];
+    }
+
+    /**
+     * Guzzle clones `$this` in every `with*()` (or returns `$this`), so the copy is a Request too.
+     */
+    private function copy(MessageInterface $copy): static
+    {
+        assert($copy instanceof static);
+
+        return $copy;
     }
 }

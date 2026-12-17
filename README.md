@@ -490,6 +490,16 @@ $app->route()->post("/avatar", function (Request $request) {
 Never use the client's file name (`getClientFilename()`) or media type to store the file, and keep uploads out of the
 public directory: a client could upload a `.php` file and run it.
 
+A `Request` is immutable, like any PSR-7 request: its `with*()` methods leave it as it was and return a copy, and the
+copy is a `Touch\Http\Request` (not only a PSR-7 interface), so what you chain keeps `query()`, `body()` and
+`validate()`. A [middleware](#middleware) can pass a changed request on and the route still receives a `Request`:
+
+```php
+<?php
+// code ...
+return $handler->handle($request->withAttribute("user", $user)); // the handler gets a Touch\Http\Request
+```
+
 #### Validation
 `$request->validate()` checks the body with [Valitron][valitron-doc] rules, in the format of its `mapFieldRules()`: a
 list of rules for each field, where a rule is a name or an array `[name, argument, ...]`. It returns the validated

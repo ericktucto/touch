@@ -30,8 +30,6 @@ sigue SemVer (sección "Public API and versioning" del README): un cambio que ro
 
 Sin fase asignada.
 
-- [ ] Subir psalm al nivel 3: da 4 errores, de `MoreSpecificReturnType` y `LessSpecificReturnStatement`, en
-      `Core\Factories\ServerRequest` (los `with*()` de Guzzle no devuelven `Request`).
 - [ ] La clave `definitions` de `config.yml` no funciona con el contenedor compilado si sus archivos definen algo que
       no sea un valor (una factory, por ejemplo): `Config::create()` las añade con `$container->set()` al leer la
       config, y el contenedor compilado lo rechaza con `LogicException`. Ya pasaba antes y está documentado en el
@@ -244,3 +242,14 @@ Publicada en Packagist como `v1.1.0`.
       cargar una clase compilada que ya existe en el proceso. README con la sección "Compiled container".
 
 Publicada en Packagist como `v1.1.1`.
+
+### Sin publicar
+
+- [x] Psalm al nivel 3. Daba 4 errores en `Core\Factories\ServerRequest` porque los `with*()` que `Request` hereda de
+      Guzzle declaran interfaces de PSR-7, y al encadenarlos el tipo Touch se perdía: también para el IDE y para el
+      usuario, que dejaba de ver `body()` o `validate()` tras un `withAttribute()`. Ahora `Request` sobrescribe los 14
+      con retorno `static`, sin cambiar lo que hacen ni los nombres de sus parámetros (son los de Guzzle, así que los
+      argumentos con nombre siguen igual). PSR-7 y Guzzle llaman distinto al primer parámetro de `withAttribute()`,
+      `withoutAttribute()` y los tres de cabeceras, y psalm da `ParamNameMismatch` con cualquier nombre: es la única
+      supresión del proyecto, en esos cinco métodos. Un test de reflexión exige `static` en todo `with*()`, también en
+      los que Guzzle añada.

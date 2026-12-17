@@ -11,12 +11,14 @@ use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ResponseInterface;
 use Touch\Application;
 use Touch\Core\Kernel;
+use Touch\Http\Request;
 use Touch\Http\Response;
 use Touch\Tests\Integration\Fixtures\Middlewares\ApiKeyMiddleware;
 use Touch\Tests\Integration\Fixtures\Definitions\Bar;
 use Touch\Tests\Integration\Fixtures\Definitions\Objects\Foo;
 use Touch\Tests\Integration\Fixtures\Middlewares\AuthMiddleware;
 use Touch\Tests\Integration\Fixtures\Middlewares\DependentMiddleware;
+use Touch\Tests\Integration\Fixtures\Middlewares\TagMiddleware;
 use Touch\Tests\Integration\Fixtures\Middlewares\TraceFirst;
 use Touch\Tests\Integration\Fixtures\Middlewares\TraceMiddleware;
 use Touch\Tests\Integration\Fixtures\Middlewares\TraceSecond;
@@ -430,5 +432,24 @@ class MiddlewareOnRouterTest extends TestCase
         $response = $app->handle(new ServerRequest('GET', '/g/d'));
         $this->assertEquals(200, $response->getStatusCode());
         $this->assertSame('yes', $response->getHeaderLine('X-Foo'));
+    }
+
+    #[Test]
+    public function a_copy_of_the_request_made_by_a_middleware_is_still_a_request_of_touch(): void
+    {
+        $app = Application::create(new Kernel('./tests/Integration/Fixtures/config.yml'));
+        $app->route()->middleware(TagMiddleware::class);
+        $app->route()->post('/tagged', fn(Request $request) => Response::json([
+            'tag' => $request->getAttribute('tag'),
+            'name' => $request->body('name'),
+        ]));
+
+        $response = $app->handle(new Request('POST', '/tagged', [], '{"name":"erick"}'));
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(
+            ['tag' => 'from-middleware', 'name' => 'erick'],
+            json_decode((string) $response->getBody(), true),
+        );
     }
 }
