@@ -3,11 +3,11 @@
 namespace Touch;
 
 use DI\Container;
-use Lune\Http\Emitter\ResponseEmitter as Emitter;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Touch\Core\Contracts\TerminableProvider;
 use Touch\Core\Kernel;
+use Touch\Http\ResponseEmitter;
 use Touch\Http\Router;
 
 class Application
@@ -72,7 +72,7 @@ class Application
     public function run()
     {
         $response = $this->router->handle($this->server);
-        (new Emitter())->emit($response);
+        (new ResponseEmitter())->emit($response);
         $this->terminate($this->server, $response);
     }
 }

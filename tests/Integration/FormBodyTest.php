@@ -12,77 +12,17 @@ use PHPUnit\Framework\Attributes\Test;
 class FormBodyTest extends TestCase
 {
     private const BOUNDARY = 'touchBoundary7MA4YWxk';
-    private const STARTUP_SECONDS = 10;
 
-    /** @var resource|null */
-    private static $process = null;
-    private static int $port = 0;
-    private static string $log = '';
+    private static BuiltInServer $server;
 
     public static function setUpBeforeClass(): void
     {
-        $socket = stream_socket_server('tcp://127.0.0.1:0', $errno, $error);
-        if ($socket === false) {
-            self::fail("Could not find a free port: {$error}");
-        }
-        self::$port = (int) parse_url('tcp://' . stream_socket_get_name($socket, false), PHP_URL_PORT);
-        fclose($socket);
-
-        self::$log = (string) tempnam(sys_get_temp_dir(), 'touch-server-');
-        $docroot = __DIR__ . '/Fixtures/Server';
-        $pipes = [];
-        $process = proc_open(
-            [PHP_BINARY, '-d', 'display_errors=0', '-S', '127.0.0.1:' . self::$port, '-t', $docroot, 'index.php'],
-            [
-                0 => ['file', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null', 'r'],
-                1 => ['file', self::$log, 'w'],
-                2 => ['file', self::$log, 'a'],
-            ],
-            $pipes,
-            $docroot,
-        );
-        if ($process === false) {
-            self::fail('Could not start the PHP built-in server');
-        }
-        self::$process = $process;
-
-        $deadline = microtime(true) + self::STARTUP_SECONDS;
-        while (!self::accepts()) {
-            if (!proc_get_status($process)['running'] || microtime(true) > $deadline) {
-                $log = (string) file_get_contents(self::$log);
-                self::stopServer();
-                self::fail('The PHP built-in server did not accept connections on port ' . self::$port . ": {$log}");
-            }
-            usleep(50_000);
-        }
+        self::$server = BuiltInServer::start(__DIR__ . '/Fixtures/Server');
     }
 
     public static function tearDownAfterClass(): void
     {
-        self::stopServer();
-    }
-
-    private static function accepts(): bool
-    {
-        $connection = @fsockopen('127.0.0.1', self::$port, $errno, $error, 0.2);
-        if ($connection === false) {
-            return false;
-        }
-        fclose($connection);
-        return true;
-    }
-
-    private static function stopServer(): void
-    {
-        if (self::$process !== null) {
-            proc_terminate(self::$process);
-            proc_close(self::$process);
-            self::$process = null;
-        }
-        if (self::$log !== '' && is_file(self::$log)) {
-            unlink(self::$log);
-        }
-        self::$log = '';
+        self::$server->stop();
     }
 
     /**
@@ -91,30 +31,13 @@ class FormBodyTest extends TestCase
      */
     private function send(string $method, string $path, array $headers = [], string $content = ''): array
     {
-        $context = stream_context_create(['http' => [
-            'method' => $method,
-            'header' => implode("\r\n", $headers),
-            'content' => $content,
-            'ignore_errors' => true,
-            'timeout' => 10,
-        ]]);
-        $raw = file_get_contents('http://127.0.0.1:' . self::$port . $path, false, $context);
-        $this->assertIsString($raw, "No response for {$method} {$path}");
-
-        $responseHeaders = http_get_last_response_headers() ?? [];
-        $contentType = '';
-        foreach ($responseHeaders as $line) {
-            if (stripos($line, 'Content-Type:') === 0) {
-                $contentType = trim(substr($line, strlen('Content-Type:')));
-            }
-        }
-        $json = json_decode($raw, true);
+        $response = self::$server->request($method, $path, $headers, $content);
 
         return [
-            'status' => (int) substr($responseHeaders[0] ?? '', 9, 3),
-            'contentType' => $contentType,
-            'raw' => $raw,
-            'json' => is_array($json) ? $json : [],
+            'status' => $response->status,
+            'contentType' => $response->header('Content-Type'),
+            'raw' => $response->body,
+            'json' => $response->json(),
         ];
     }
 

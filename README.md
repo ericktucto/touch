@@ -651,6 +651,10 @@ $app->route()->post('/login', [AuthController::class, 'login'])->lazyMiddleware(
   - A repeated key whose first value is empty (`password:` and, further down, `password: secret`). Version 6 accepted
     it, but with version 8 the application does not start: keep only one.
   - `!php/const:NAME` used as a key is now `!php/const NAME`.
+- Touch sends responses with its own emitter, so `lune/http-emitter` is no longer installed. If your code uses it,
+  require it in your own `composer.json`.
+- Cookies set with `setcookie()` or by PHP sessions are no longer lost when the response has a `Set-Cookie` header.
+- `204` and `304` responses no longer carry `Content-Length: 0`.
 
 ## Upgrading from v1.0.4-alpha
 - Errors are `application/problem+json` (RFC 9457) instead of league/route's own format, and that includes the `404`

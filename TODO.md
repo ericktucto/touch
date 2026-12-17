@@ -37,9 +37,10 @@ pendientes.
       dependencias y el plugin de Eloquent de `v1.0.4-alpha` no se puede instalar.
 - [x] Pasar `symfony/yaml` de la 6 a `^7.4 || ^8.1`. No es `^7.0 || ^8.0` porque la 7.0–7.3 y la 8.0 tienen avisos de
       seguridad sin parche y Composer no las instala. Sin cambios en `src`: solo `Noodlehaus\Config` lo usa.
-- [ ] Pasar `psr/http-message` a ^2. Lo bloquean `league/route` 5 (hay que pasar a la 6 o la 7) y
-      `lune/http-emitter`, que no tiene versión compatible (con el emisor de `laminas/laminas-httphandlerrunner`
-      pasan los tests del servidor real).
+- [ ] Pasar `psr/http-message` a ^2. Lo bloquea `league/route` 5 (hay que pasar a la 6 o la 7). `lune/http-emitter`,
+      que no tenía versión compatible, ya no lo bloquea: se sustituyó por un emisor propio
+      (`Touch\Http\ResponseEmitter`) y no por el de `laminas/laminas-httphandlerrunner`, porque con ese un `echo` o
+      `dump()` en una ruta acababa en 500; así hay además una dependencia menos.
 
 ## Más adelante
 
