@@ -31,6 +31,9 @@ Sin fase asignada.
 
 - [ ] Subir psalm al nivel 3: da 4 errores, de `MoreSpecificReturnType` y `LessSpecificReturnStatement`, en
       `Core\Factories\ServerRequest` (los `with*()` de Guzzle no devuelven `Request`).
+- [ ] Subir `actions/checkout` (v4.4.0) y `actions/cache` (v4.3.0) a una versión mayor que use Node 24, fijada a
+      SHA como ahora. Funcionan, pero GitHub avisa en cada ejecución de que Node 20 está obsoleto y los fuerza a
+      Node 24. Revisar en sus notas de versión qué cambia.
 - [ ] Contenedor compilado de PHP-DI (`$kernel->getBuilder()->enableCompilation()`): falla con "Cannot compile
       closures which use $this" por la entrada `path` de `Kernel`.
 - [ ] Sesiones, como plugin. Salió de la Fase 3: una API JSON suele usar tokens sin estado y nada depende de ellas.
