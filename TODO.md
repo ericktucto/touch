@@ -18,47 +18,12 @@ Sirve a tres propósitos a la vez, y cada decisión debe respetar los tres:
 | Fase 1 · `v1.0.3-alpha` | Núcleo estable para APIs JSON, con una CI que lo garantiza | Publicado |
 | Fase 2 · `v1.0.4-alpha` | Núcleo mínimo: Eloquent, Twig, Clockwork y Whoops como plugins | Publicado |
 | Fase 3 · `v1.0.5-alpha` | Features para APIs reales: validación, errores, 405, bodies de formulario | Publicado |
-| Primera estable | API pública congelada y documentada, tras las fases 2 y 3 | Pendiente |
+| Primera estable · `v1.1.0` | API pública congelada y documentada, tras las fases 2 y 3 | Publicado |
 
 ## Ahora
 
-Fase 3 cerrada. El siguiente hito es la primera estable: quedan las secciones Calidad, Dependencias y Decisiones
-pendientes.
-
-## Calidad
-
-- [x] Congelar la API pública antes de la primera estable. Todas las clases, interfaces y traits de `src` llevan
-      `@api` o `@internal` en el docblock (y son internos `Application::__construct()`, `Kernel::build()` y
-      `Request::REJECTION`). `PublicApiTest` lo vigila leyendo el código, sin cargar las clases: fija la lista de
-      clases `@api` y la contrasta con la tabla del README, y exige que toda clase concreta sea `final` salvo las
-      cuatro excepciones (lo `protected` propio pasa a `private`). Se borró el trait `ValidRequest`, que reemplazan
-      `Request::validate()` e `InputValidator`; `BadStructBasicConfig` y `NotExistsConfig` son ahora
-      `InvalidConfigException` y `ConfigNotFoundException`, sin alias. `Kernel::getContainer()` y una `Application`
-      hecha con `new` lanzan `LogicException`. El README tiene la sección "Public API and versioning".
-- [x] Subir psalm de `errorLevel="7"` al 4, sin baseline ni supresiones: se arreglaron los 6 errores (retorno de
-      `Application::config()`, contenedor de `Core\Factories\Config` tipado como `DI\Container`, `addDataSource()` de
-      Clockwork y tipo de las claves de `DatabaseConfig`) y quedan 6 avisos de nivel info.
-- [x] Hallazgos de la auditoría de seguridad. El workflow de publicación se parte en dos jobs: `check`, que ejecuta
-      el código de las dependencias con permisos de solo lectura y sin dejar el token en `.git/config`, y `release`,
-      que escribe pero no ejecuta nada del repositorio. Las acciones de los dos workflows se fijan a SHA y `tests.yml`
-      queda con permisos de solo lectura. El log por defecto (`ErrorLogLogger`) escribe un registro por línea, con los
-      saltos de línea y los caracteres de control escapados, para que un cliente no pueda falsificar líneas.
-
-## Dependencias
-
-- [x] Pasar `illuminate/database` e `illuminate/events` de la 10 a `^12.0 || ^13.0`. La 10 ya no recibe parches y
-      Composer no la instala, porque su `nesbot/carbon` 2 tiene avisos de seguridad: la CI dejó de instalar las
-      dependencias y el plugin de Eloquent de `v1.0.4-alpha` no se puede instalar.
-- [x] Pasar `symfony/yaml` de la 6 a `^7.4 || ^8.1`. No es `^7.0 || ^8.0` porque la 7.0–7.3 y la 8.0 tienen avisos de
-      seguridad sin parche y Composer no las instala. Sin cambios en `src`: solo `Noodlehaus\Config` lo usa.
-- [x] Pasar `psr/http-message` a `^2.0`, junto con `league/route` a `^7.0` (la 5 no tiene soporte y la 6 lo pierde en
-      diciembre de 2026). league/route 7.0.0 tiene dos fallos que se arreglan en `Touch\Http\Router`:
-      `prepareRoutes()` registra también las rutas cuyo host, esquema o puerto no cumple la petición (dos rutas con el
-      mismo método y path en hosts distintos fallaban en todas las peticiones) y las rutas `OPTIONS` automáticas se
-      crean sin estrategia (toda respuesta a `OPTIONS` daba 500). Estas últimas, que además chocaban entre sí y con las
-      del usuario (también en la 5), ya no se registran: `Router` contesta `OPTIONS` al despachar, con los métodos de
-      las rutas que cumplen el path. El emisor propio (`Touch\Http\ResponseEmitter`) sustituyó a `lune/http-emitter`, y
-      no a `laminas/laminas-httphandlerrunner`, porque con ese un `echo` o `dump()` en una ruta acababa en 500.
+Primera estable publicada como `v1.1.0`. Desde aquí Touch sigue SemVer (sección "Public API and versioning" del
+README): un cambio que rompa la API pública espera a una 2.0. Lo pendiente está en "Más adelante".
 
 ## Más adelante
 
@@ -66,10 +31,6 @@ Sin fase asignada.
 
 - [ ] Subir psalm al nivel 3: da 4 errores, de `MoreSpecificReturnType` y `LessSpecificReturnStatement`, en
       `Core\Factories\ServerRequest` (los `with*()` de Guzzle no devuelven `Request`).
-- [ ] Regla de tags `v*` en GitHub (ruleset) para que solo el mantenedor pueda crearlos: Packagist importa cualquier
-      tag `v*`, pase o no el workflow. Hay que hacerlo en los ajustes del repositorio.
-- [x] `Response::json()` respondía `200` con el cuerpo vacío cuando `json_encode()` fallaba (un `NAN`, UTF-8 inválido):
-      ahora usa `JSON_THROW_ON_ERROR` y lanza `JsonException`, que acaba en un `500` registrado.
 - [ ] Contenedor compilado de PHP-DI (`$kernel->getBuilder()->enableCompilation()`): falla con "Cannot compile
       closures which use $this" por la entrada `path` de `Kernel`.
 - [ ] Sesiones, como plugin. Salió de la Fase 3: una API JSON suele usar tokens sin estado y nada depende de ellas.
@@ -77,12 +38,6 @@ Sin fase asignada.
 - [ ] Avisar a league/route de los fallos de la 7.0.0 (rutas que no cumplen host, esquema o puerto registradas igual, y
       rutas `OPTIONS` automáticas que chocan entre sí y se crean sin estrategia) y quitar `prepareRoutes()` de
       `Touch\Http\Router` cuando corrijan el primero. La respuesta a `OPTIONS` se queda como está.
-
-## Decisiones pendientes
-
-- [ ] **Esquema de versiones para la primera estable.** Hoy las versiones son `v1.0.N-alpha`. Para Composer, una
-      `v1.0.0` estable quedaría *por debajo* de `v1.0.3-alpha`. La primera estable tiene que ser mayor que la última
-      alpha (por ejemplo, `v1.0.N` con el mismo N, o `v1.1.0`).
 
 ## Hecho
 
@@ -213,3 +168,58 @@ Cada paso es un commit con `composer check` en verde. Los cambios que rompen com
       PHP. Ahora la factory entrega una petición mínima con el atributo `Request::REJECTION` y el router responde 400.
 
 Publicada en Packagist como `v1.0.5-alpha`.
+
+### Primera estable · `v1.1.0`: API pública congelada
+
+**Objetivo:** una versión estable con la API pública marcada, documentada y vigilada por tests, sobre dependencias
+con soporte.
+
+#### Decisiones
+
+1. **La primera estable es `v1.1.0`.** Para Composer, una `v1.0.0` quedaría por debajo de las alphas `v1.0.N-alpha`;
+   `v1.1.0` es mayor que todas y marca que, desde la última alpha, hay cambios que rompen compatibilidad (en
+   "Upgrading from v1.0.5-alpha" del README).
+2. **Clases `final` salvo los puntos de extensión.** Quitar `final` en una 1.x no rompe nada; ponerlo después
+   exigiría una 2.0. Siguen heredables `AbstractServiceProvider`, `Route` y las excepciones.
+3. **`ValidRequest` se borra y las excepciones de config se renombran** antes de congelar la API, sin alias.
+
+#### Calidad
+
+- [x] Congelar la API pública antes de la primera estable. Todas las clases, interfaces y traits de `src` llevan
+      `@api` o `@internal` en el docblock (y son internos `Application::__construct()`, `Kernel::build()` y
+      `Request::REJECTION`). `PublicApiTest` lo vigila leyendo el código, sin cargar las clases: fija la lista de
+      clases `@api` y la contrasta con la tabla del README, y exige que toda clase concreta sea `final` salvo las
+      cuatro excepciones (lo `protected` propio pasa a `private`). Se borró el trait `ValidRequest`, que reemplazan
+      `Request::validate()` e `InputValidator`; `BadStructBasicConfig` y `NotExistsConfig` son ahora
+      `InvalidConfigException` y `ConfigNotFoundException`, sin alias. `Kernel::getContainer()` y una `Application`
+      hecha con `new` lanzan `LogicException`. El README tiene la sección "Public API and versioning".
+- [x] Subir psalm de `errorLevel="7"` al 4, sin baseline ni supresiones: se arreglaron los 6 errores (retorno de
+      `Application::config()`, contenedor de `Core\Factories\Config` tipado como `DI\Container`, `addDataSource()` de
+      Clockwork y tipo de las claves de `DatabaseConfig`) y quedan 6 avisos de nivel info.
+- [x] Hallazgos de la auditoría de seguridad. El workflow de publicación se parte en dos jobs: `check`, que ejecuta
+      el código de las dependencias con permisos de solo lectura y sin dejar el token en `.git/config`, y `release`,
+      que escribe pero no ejecuta nada del repositorio. Las acciones de los dos workflows se fijan a SHA y `tests.yml`
+      queda con permisos de solo lectura. El log por defecto (`ErrorLogLogger`) escribe un registro por línea, con los
+      saltos de línea y los caracteres de control escapados, para que un cliente no pueda falsificar líneas.
+- [x] `Response::json()` respondía `200` con el cuerpo vacío cuando `json_encode()` fallaba (un `NAN`, UTF-8 inválido):
+      ahora usa `JSON_THROW_ON_ERROR` y lanza `JsonException`, que acaba en un `500` registrado.
+- [x] Regla de tags `v*` en GitHub (ruleset "release tags"): solo el rol admin puede crear, mover o borrar esos
+      tags, porque Packagist importa cualquier tag `v*`, pase o no el workflow.
+
+#### Dependencias
+
+- [x] Pasar `illuminate/database` e `illuminate/events` de la 10 a `^12.0 || ^13.0`. La 10 ya no recibe parches y
+      Composer no la instala, porque su `nesbot/carbon` 2 tiene avisos de seguridad: la CI dejó de instalar las
+      dependencias y el plugin de Eloquent de `v1.0.4-alpha` no se puede instalar.
+- [x] Pasar `symfony/yaml` de la 6 a `^7.4 || ^8.1`. No es `^7.0 || ^8.0` porque la 7.0–7.3 y la 8.0 tienen avisos de
+      seguridad sin parche y Composer no las instala. Sin cambios en `src`: solo `Noodlehaus\Config` lo usa.
+- [x] Pasar `psr/http-message` a `^2.0`, junto con `league/route` a `^7.0` (la 5 no tiene soporte y la 6 lo pierde en
+      diciembre de 2026). league/route 7.0.0 tiene dos fallos que se arreglan en `Touch\Http\Router`:
+      `prepareRoutes()` registra también las rutas cuyo host, esquema o puerto no cumple la petición (dos rutas con el
+      mismo método y path en hosts distintos fallaban en todas las peticiones) y las rutas `OPTIONS` automáticas se
+      crean sin estrategia (toda respuesta a `OPTIONS` daba 500). Estas últimas, que además chocaban entre sí y con las
+      del usuario (también en la 5), ya no se registran: `Router` contesta `OPTIONS` al despachar, con los métodos de
+      las rutas que cumplen el path. El emisor propio (`Touch\Http\ResponseEmitter`) sustituyó a `lune/http-emitter`, y
+      no a `laminas/laminas-httphandlerrunner`, porque con ese un `echo` o `dump()` en una ruta acababa en 500.
+
+Publicada en Packagist como `v1.1.0`.
