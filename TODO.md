@@ -19,20 +19,93 @@ Sirve a tres propósitos a la vez, y cada decisión debe respetar los tres:
 | Fase 2 · `v1.0.4-alpha` | Núcleo mínimo: Eloquent, Twig, Clockwork y Whoops como plugins | Publicado |
 | Fase 3 · `v1.0.5-alpha` | Features para APIs reales: validación, errores, 405, bodies de formulario | Publicado |
 | Primera estable · `v1.1.0` | API pública congelada y documentada, tras las fases 2 y 3 | Publicado |
+| Fase 4 · `v1.3.0` | Aplicaciones con páginas HTML: errores en HTML, sesiones y CSRF | Siguiente |
 
 ## Ahora
 
 Primera estable publicada como `v1.1.0`; después, `v1.1.1` (contenedor compilado de PHP-DI) y `v1.2.0` (psalm a
 nivel 3, `with*()` de `Request` que devuelven `Request` y la clave `definitions` con el contenedor compilado).
 Desde `v1.1.0` Touch sigue SemVer (sección "Public API and versioning" del README): un cambio que rompa la API
-pública espera a una 2.0. Lo pendiente está en "Más adelante".
+pública espera a una 2.0. Siguiente: la Fase 4, planificada abajo.
+
+## Fase 4 · `v1.3.0`: páginas HTML con sesiones
+
+**Objetivo:** que una aplicación con páginas Twig y formularios se pueda escribir sin código de pegamento: errores en
+HTML para el navegador, sesiones, mensajes flash y protección CSRF.
+
+**Terminado cuando:** en una misma aplicación un navegador vea los 404 y 500 como páginas HTML y un cliente de la API
+como problem+json; un login regenere el id de la sesión, un mensaje flash sobreviva al redirect y un POST sin token
+CSRF dé 403; una aplicación 1.x que no active nada nuevo responda igual que con `v1.2.0`; y `composer check` siga en
+verde, con tests de punta a punta en el servidor embebido de PHP.
+
+#### Decisiones
+
+1. **El formato del error se elige con la cabecera `Accept`.** Revisa la decisión 4 de la Fase 3: `TouchStrategy`
+   solo fuerza JSON en los errores (una ruta que devuelve `Response::html()` ya responde HTML, porque league/route
+   solo pone `application/json` si falta `content-type`), así que no hace falta otra estrategia. Un error sale en HTML
+   solo si el cliente pide `text/html` de forma explícita y con más peso que JSON, como hace un navegador; con `*/*`
+   (`fetch()`, curl), sin cabecera o con empate sigue en problem+json. Así una aplicación con páginas y `/api` funciona
+   sin configurar nada, y la API siempre recibe JSON. Las respuestas de error llevan `Vary: Accept` cuando hay páginas
+   HTML. Es lo que hacen Laravel (`expectsJson()`) y Symfony (el formato de la petición), pero con JSON por defecto,
+   porque Touch es API-first.
+2. **El plugin HTML es el de Twig.** El núcleo define una interfaz `@api` para dibujar un error en HTML y la usa si
+   está en el contenedor, como el `LoggerInterface` de la decisión 2 de la Fase 3; sin ella, todo sigue en JSON.
+   `TwigProvider` la registra con `errorPages: true`. Es opcional porque activarla siempre cambiaría lo que ven en el
+   navegador las aplicaciones 1.x. Whoops sigue viendo solo los errores de fuera del router.
+3. **Sesiones con Mezzio** (`mezzio/mezzio-session`, `mezzio/mezzio-session-ext` y `mezzio/mezzio-flash`) en vez de
+   escribirlas: es código de seguridad, y lo mantiene Laminas (PHP 8.3 a 8.6, PSR-15). Usa el motor nativo de PHP, que
+   guarda los datos donde diga `session.save_handler` (archivos, Redis...) y bloquea la sesión, así que dos peticiones
+   a la vez no se pisan; la cookie va en la respuesta PSR-7, sin `header()`. Descartados: `psr7-sessions/storageless`
+   (los datos van en un JWT firmado pero no cifrado, que el usuario puede leer, y su última versión ya no admite
+   PHP 8.4), `aura/session` (usa `$_COOKIE` y `setcookie()`, no PSR-7) y `odan/session` (un solo mantenedor). El código
+   de la aplicación ve los tipos de Mezzio (`Mezzio\Session\SessionInterface`), como ve los de Twig o Eloquent.
+4. **La sesión se abre solo cuando se usa.** `SessionProvider` envuelve el router con `Router::wrap()` y Mezzio la abre
+   en el primer `get()` o `set()` (`LazySession`): una ruta de la API que no la toca no abre sesión ni recibe cookie.
+   Llega como atributo del request, así que el núcleo no conoce el plugin. La cookie sale con `HttpOnly` y
+   `SameSite=Lax`: Mezzio los toma de `php.ini`, que por defecto no los pone.
+5. **CSRF propio, sobre la sesión de Mezzio.** Los tokens de `mezzio/mezzio-csrf` son de un solo uso y cada uno nuevo
+   invalida el anterior: dos formularios en la misma página, o dos pestañas, darían error. Touch guarda un token por
+   sesión, lo compara con `hash_equals()` y lo renueva cuando la sesión se regenera (al iniciar sesión). Es un
+   middleware que se pone en los grupos con formularios, no global: una API con POST y sin sesión no lo necesita.
+
+Fuera de la fase: redirigir con los errores de validación y el input viejo, Whoops dentro del router, las sesiones en
+Clockwork y guardar la sesión en una caché PSR-6 (`mezzio/mezzio-session-cache`, que se puede añadir como opción).
+
+#### Pasos
+
+Cada paso es un commit con `composer check` en verde, y añade sus clases `@api` a la tabla del README y a
+`PublicApiTest`, que lo exige. Versión: `v1.3.0`, porque nada rompe compatibilidad.
+
+- [ ] 1. Núcleo: errores en HTML (decisiones 1 y 2). La interfaz recibe el request, la respuesta con su status y sus
+      cabeceras, los miembros del problem (`errors` incluido y, con `debug`, `exception`) y la excepción.
+      `TouchStrategy` la toma del contenedor (un parámetro opcional al final del constructor, compatible) y elige con
+      los pesos `q` de `Accept`. Si la interfaz lanza, se responde problem+json y se registra. Tests: un navegador
+      recibe HTML; `*/*`, `application/json`, sin `Accept` o con empate, JSON; sin la interfaz no cambia nada.
+- [ ] 2. Twig: páginas de error con `TwigProvider(errorPages: true)`, también con el contenedor compilado. Busca
+      `errors/<status>.twig`, luego `errors/error.twig` y, si no hay ninguna, una plantilla de Touch. Reciben `status`,
+      `title`, `detail`, `errors` y, solo con `debug`, `exception`, escapados por Twig. Tests en la suite `plugins` y
+      de punta a punta: 404 y 500 pedidos por un navegador y por curl.
+- [ ] 3. `Response::redirect()` en el núcleo y plugin de sesiones (decisiones 3 y 4). Paquetes de Mezzio en
+      `require-dev`, `suggest` y `conflict`, y fuera del job "Core without plugins" de la CI. `SessionProvider` acepta
+      las opciones de la cookie (nombre, duración, path, dominio, `secure`, `samesite`) y envuelve el router con la
+      sesión y los mensajes flash. Si la salida ya empezó (un `echo` o `dump()` sin `output_buffering`), PHP no puede
+      abrir la sesión y solo avisa, así que los datos se perderían: Touch lanza un error que dice en qué archivo y línea
+      empezó la salida. Tests de punta a punta, porque en PHPUnit su propia salida cuenta como cabeceras enviadas: la
+      sesión entre peticiones, el flash tras un redirect, `regenerate()` cambia la cookie, una ruta que no usa la
+      sesión no recibe cookie y un id inventado se rechaza.
+- [ ] 4. CSRF (decisión 5): un middleware `@api` que pide el token en POST, PUT, PATCH y DELETE (campo `_token` o
+      cabecera `X-CSRF-Token`) y responde 403, en HTML o JSON según la decisión 1. Funciones `csrf_token()` y
+      `csrf_field()` en Twig si `TwigProvider` está registrado, enganchadas desde el plugin de sesiones (como hace
+      Clockwork, decisión 3 de la Fase 2). Tests: sin token, con uno malo, en el campo y en la cabecera, GET sin token,
+      dos formularios con el mismo token y el token de antes de `regenerate()`, que ya no vale.
+- [ ] 5. README (páginas de error en la sección de Twig, sección "Sessions" con CSRF, tabla de plugins,
+      `Response::redirect()` y el aviso de `output_buffering`), descripción de `composer.json` y lista de plugins de
+      `.claude/agents/*.md`. Publicar `v1.3.0`.
 
 ## Más adelante
 
 Sin fase asignada.
 
-- [ ] Sesiones, como plugin. Salió de la Fase 3: una API JSON suele usar tokens sin estado y nada depende de ellas.
-- [ ] Errores en HTML, con el plugin HTML (decisión 4 de la Fase 3).
 - [ ] Seguimiento de los fallos de league/route 7.0.0, avisados en las issues
       [#368](https://github.com/thephpleague/route/issues/368) (rutas con el mismo método y path en hosts distintos)
       y [#369](https://github.com/thephpleague/route/issues/369) (rutas `OPTIONS` automáticas sin estrategia y que
