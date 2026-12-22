@@ -22,9 +22,10 @@ Sirve a tres propósitos a la vez, y cada decisión debe respetar los tres:
 
 ## Ahora
 
-Primera estable publicada como `v1.1.0`, y `v1.1.1` con el contenedor compilado de PHP-DI. Desde `v1.1.0` Touch
-sigue SemVer (sección "Public API and versioning" del README): un cambio que rompa la API pública espera a una
-2.0. Lo pendiente está en "Más adelante".
+Primera estable publicada como `v1.1.0`; después, `v1.1.1` (contenedor compilado de PHP-DI) y `v1.2.0` (psalm a
+nivel 3, `with*()` de `Request` que devuelven `Request` y la clave `definitions` con el contenedor compilado).
+Desde `v1.1.0` Touch sigue SemVer (sección "Public API and versioning" del README): un cambio que rompa la API
+pública espera a una 2.0. Lo pendiente está en "Más adelante".
 
 ## Más adelante
 
@@ -246,7 +247,7 @@ Publicada en Packagist como `v1.1.0`.
 
 Publicada en Packagist como `v1.1.1`.
 
-### Sin publicar
+### `v1.2.0`: tipos de `Request` y `definitions` compiladas
 
 - [x] Psalm al nivel 3. Daba 4 errores en `Core\Factories\ServerRequest` porque los `with*()` que `Request` hereda de
       Guzzle declaran interfaces de PSR-7, y al encadenarlos el tipo Touch se perdía: también para el IDE y para el
@@ -265,3 +266,5 @@ Publicada en Packagist como `v1.1.1`.
       ganando a todo) y `'config'`, para que nada la reemplace. Mismos errores y mensajes en `Application::create()`, y
       dos nuevos: un archivo de `definitions` que no devuelve un array (antes, un aviso de PHP y se ignoraba) y un
       `Kernel` construido dos veces. La clave `definitions`, que no estaba documentada, entra en el README.
+
+Publicada en Packagist como `v1.2.0`.
