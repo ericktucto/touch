@@ -37,9 +37,14 @@ Sin fase asignada.
       construir el contenedor, con el mismo problema que la decisión 1 de la Fase 2.
 - [ ] Sesiones, como plugin. Salió de la Fase 3: una API JSON suele usar tokens sin estado y nada depende de ellas.
 - [ ] Errores en HTML, con el plugin HTML (decisión 4 de la Fase 3).
-- [ ] Avisar a league/route de los fallos de la 7.0.0 (rutas que no cumplen host, esquema o puerto registradas igual, y
-      rutas `OPTIONS` automáticas que chocan entre sí y se crean sin estrategia) y quitar `prepareRoutes()` de
-      `Touch\Http\Router` cuando corrijan el primero. La respuesta a `OPTIONS` se queda como está.
+- [ ] Seguimiento de los fallos de league/route 7.0.0, avisados en las issues
+      [#368](https://github.com/thephpleague/route/issues/368) (rutas con el mismo método y path en hosts distintos)
+      y [#369](https://github.com/thephpleague/route/issues/369) (rutas `OPTIONS` automáticas sin estrategia y que
+      chocan entre sí). Pendiente:
+      - Enviarles los tests que reproducen los fallos, en Pest (el formato de su suite). Más adelante, quizá, el
+        arreglo de la parte 1 de #369: una línea en `buildOptionsRoutes()`, `$route->setStrategy($this->getStrategy())`.
+      - Cuando publiquen el arreglo de #368: quitar `prepareRoutes()` de `Touch\Http\Router` y subir la versión mínima
+        de `league/route`. La respuesta a `OPTIONS` de Touch se queda como está.
 
 ## Hecho
 
@@ -253,3 +258,5 @@ Publicada en Packagist como `v1.1.1`.
       `withoutAttribute()` y los tres de cabeceras, y psalm da `ParamNameMismatch` con cualquier nombre: es la única
       supresión del proyecto, en esos cinco métodos. Un test de reflexión exige `static` en todo `with*()`, también en
       los que Guzzle añada.
+- [x] Avisados los fallos de league/route 7.0.0 en sus issues #368 y #369, con un script que reproduce cada uno
+      (comprobados en 5.1.2, 6.2.0 y 7.0.0).
