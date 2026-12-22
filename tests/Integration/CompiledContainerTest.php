@@ -3,11 +3,17 @@
 namespace Touch\Tests\Integration;
 
 use DI\CompiledContainer;
+use DI\ContainerBuilder;
 use GuzzleHttp\Psr7\ServerRequest;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Http\Message\ResponseInterface;
 use Touch\Application;
+use Touch\Core\Contracts\AbstractServiceProvider;
 use Touch\Core\Kernel;
+use Touch\Tests\Integration\Fixtures\Definitions\Objects\Foo;
+
+use function DI\factory;
 
 /**
  * The compiled container of PHP-DI (`enableCompilation()`). PHP-DI copies the code of every closure into the compiled
@@ -88,6 +94,78 @@ class CompiledContainerTest extends TestCase
         $notAllowed = $this->handle($app, 'POST', '/ping');
         $this->assertSame(405, $notAllowed->getStatusCode());
         $this->assertSame('GET, HEAD, OPTIONS', $notAllowed->getHeaderLine('Allow'));
+    }
+
+    #[Test]
+    public function the_definitions_of_config_yml_work_on_a_compiled_container(): void
+    {
+        $kernel = new Kernel(__DIR__ . '/Fixtures/Definitions');
+        $kernel->getBuilder()->enableCompilation($this->cache, 'CompiledContainer' . bin2hex(random_bytes(6)));
+        $container = Application::create($kernel)->getContainer();
+
+        $this->assertInstanceOf(CompiledContainer::class, $container);
+        $this->assertTrue($container->get(Foo::class)->isFoo());
+    }
+
+    public static function containerModes(): array
+    {
+        return ['not compiled' => [false], 'compiled' => [true]];
+    }
+
+    #[Test]
+    #[DataProvider('containerModes')]
+    public function the_definitions_of_config_yml_override_the_ones_of_a_provider(bool $compiled): void
+    {
+        $provider = new class extends AbstractServiceProvider {
+            public function register(ContainerBuilder $builder): void
+            {
+                $builder->addDefinitions([
+                    Foo::class => factory([self::class, 'foo']),
+                ]);
+            }
+
+            public static function foo(): Foo
+            {
+                return new class implements Foo {
+                    public function isFoo(): bool
+                    {
+                        return false;
+                    }
+                };
+            }
+        };
+        $kernel = (new Kernel(__DIR__ . '/Fixtures/Definitions'))->addProvider($provider);
+        if ($compiled) {
+            $kernel->getBuilder()->enableCompilation($this->cache, 'CompiledContainer' . bin2hex(random_bytes(6)));
+        }
+
+        $this->assertTrue(Application::create($kernel)->getContainer()->get(Foo::class)->isFoo());
+    }
+
+    #[Test]
+    public function config_yml_is_read_again_by_a_container_that_is_already_compiled(): void
+    {
+        $project = $this->cache . '/project';
+        mkdir($project, recursive: true);
+        $class = 'CompiledContainer' . bin2hex(random_bytes(6));
+        $build = function (string $name) use ($project, $class): Application {
+            file_put_contents("{$project}/config.yml", "env: testing\nname: {$name}\n");
+            $kernel = new Kernel($project);
+            $kernel->getBuilder()->enableCompilation($this->cache, $class);
+            return Application::create($kernel);
+        };
+
+        $first = $build('first');
+        $compiled = "{$this->cache}/{$class}.php";
+        $written = fileinode($compiled);
+        $second = $build('second');
+        clearstatcache();
+
+        // PHP-DI writes the file through a temporary one that it renames: another inode means it compiled again.
+        $this->assertSame($written, fileinode($compiled));
+        $this->assertSame('first', $first->config('name'));
+        $this->assertInstanceOf($class, $second->getContainer());
+        $this->assertSame('second', $second->config('name'));
     }
 
     #[Test]

@@ -91,9 +91,8 @@ class CoreFixesTest extends TestCase
     public function missing_config_throws_with_path(): void
     {
         $kernel = new Kernel('./tests/Integration/Fixtures/nope/missing.yml');
-        $kernel->build();
         try {
-            $kernel->getContainer()->get('config');
+            $kernel->build();
             $this->fail('Expected ConfigNotFoundException');
         } catch (ConfigNotFoundException $e) {
             $this->assertStringContainsString('./tests/Integration/Fixtures/nope/missing.yml', $e->getMessage());
@@ -104,9 +103,8 @@ class CoreFixesTest extends TestCase
     public function missing_directory_looks_for_config_yml_inside(): void
     {
         $kernel = new Kernel('./tests/Integration/Fixtures/nope');
-        $kernel->build();
         try {
-            $kernel->getContainer()->get('config');
+            $kernel->build();
             $this->fail('Expected ConfigNotFoundException');
         } catch (ConfigNotFoundException $e) {
             $this->assertStringContainsString('./tests/Integration/Fixtures/nope/config.yml', $e->getMessage());
@@ -192,6 +190,17 @@ class CoreFixesTest extends TestCase
 
         $this->expectException(\LogicException::class);
         $kernel->build();
+    }
+
+    #[Test]
+    public function creating_two_applications_with_one_kernel_throws(): void
+    {
+        $kernel = new Kernel('./tests/Integration/Fixtures/config.yml');
+        Application::create($kernel);
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('A kernel can only be built once: give each application its own Kernel');
+        Application::create($kernel);
     }
 
     #[Test]

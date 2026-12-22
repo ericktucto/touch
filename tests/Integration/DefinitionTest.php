@@ -44,6 +44,14 @@ class DefinitionTest extends TestCase
         $this->isFooAddedOnDefinition($kernel);
     }
 
+    #[Test]
+    public function a_definitions_file_cannot_replace_the_config(): void
+    {
+        $app = Application::create(new Kernel('./tests/Integration/Fixtures/DefinitionsOfConfig'));
+
+        $this->assertSame('testing', $app->config('env'));
+    }
+
     protected function isFooAddedOnDefinition(Kernel $kernel): void
     {
         $app = Application::create($kernel);

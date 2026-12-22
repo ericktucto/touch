@@ -69,6 +69,8 @@ See [config.example.yml](config.example.yml) for a full example.
 ```yml
 debug: false # optional: true or false. Default: true only with env: local. Never true in production
 views: "./views" # Twig plugin: templates directory (default: views, relative to the config.yml directory)
+definitions: # PHP files that return PHP-DI definitions, relative to the config.yml directory
+  - ./definitions.php # they override the definitions of the providers
 # databases: Eloquent plugin (EloquentProvider), see the Eloquent section below
 databases:
   default: mysql # optional: connection used by default (first one if omitted)
@@ -224,9 +226,8 @@ $app = Application::create($kernel);
     arrays: an object nested in them, or a closure that uses `$this` or `use`, makes `Application::create()` throw.
     Write such a factory as a class, as the providers do:
     `factory([MyFactory::class, 'create'])->parameter('options', $options)`.
-  - The `definitions` config key sets the definitions of its files when the config is loaded, and a compiled container
-    rejects the ones that are not plain values, such as factories: add yours with
-    `$kernel->getBuilder()->addDefinitions()` instead.
+  - The files of the `definitions` config key are compiled with the other definitions, so changing them, or the list,
+    also needs a new compiled file: delete the directory, as above.
 
 See the [PHP-DI documentation on compilation][phpdi-performance].
 

@@ -2,13 +2,12 @@
 
 namespace Touch\Core\Factories;
 
-use DI\Container;
 use Noodlehaus\Config as NoodlehausConfig;
 use Touch\Exceptions\ConfigNotFoundException;
 use Touch\Exceptions\InvalidConfigException;
 
 /**
- * Loads the config file into the container and checks its structure.
+ * Loads the config file and checks its structure.
  *
  * @internal
  */
@@ -16,49 +15,52 @@ final class Config
 {
     private static array $allowed_environment = ["local", "production", "testing"];
 
-    public static function create(
-        string $path,
-        Container $container,
-    ): NoodlehausConfig {
+    public static function create(string $path): NoodlehausConfig
+    {
         self::checkExistsConfig($path);
         $config = NoodlehausConfig::load($path);
         $project_dir = dirname($path);
         $config->set('app.project_dir', $project_dir);
         self::checkStructConfig($config);
 
-        // EXIST MORE DEFINITIONS
-        if ($config->has('definitions')) {
-            self::addDefinitions($config, $container);
-        }
-
         return $config;
     }
 
-    public static function addDefinitions(
-        NoodlehausConfig $config,
-        Container $container,
-    ): void {
-        $definitions = $config->get('definitions');
-        if (!is_array($definitions)) {
+    /**
+     * The arrays returned by the files of the `definitions` config key, which are relative to the project path.
+     *
+     * @return list<array<array-key, mixed>>
+     */
+    public static function definitions(NoodlehausConfig $config, string $projectPath): array
+    {
+        if (!$config->has('definitions')) {
+            return [];
+        }
+        $paths = $config->get('definitions');
+        if (!is_array($paths)) {
             throw new InvalidConfigException(
                 "definitions key must be array",
                 1,
             );
         }
-        $path = $container->get('path');
-        foreach ($definitions as $file) {
-            $pathFile = "{$path}/{$file}";
+        $definitions = [];
+        foreach ($paths as $file) {
+            $pathFile = "{$projectPath}/{$file}";
             if (!file_exists($pathFile)) {
                 throw new InvalidConfigException(
                     "Not exists definitions file: {$pathFile}",
                     1,
                 );
             }
-            $values = require $pathFile;
-            foreach ($values as $alias => $factory) {
-                $container->set($alias, $factory);
+            // In its own scope, so that the file cannot overwrite the variables of this method
+            $values = (static fn(): mixed => require $pathFile)();
+            if (!is_array($values)) {
+                throw new InvalidConfigException("Definitions file must return an array: {$pathFile}", 1);
             }
+            $definitions[] = $values;
         }
+
+        return $definitions;
     }
 
     public static function checkStructConfig(NoodlehausConfig $config): void

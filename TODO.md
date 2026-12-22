@@ -30,11 +30,6 @@ sigue SemVer (sección "Public API and versioning" del README): un cambio que ro
 
 Sin fase asignada.
 
-- [ ] La clave `definitions` de `config.yml` no funciona con el contenedor compilado si sus archivos definen algo que
-      no sea un valor (una factory, por ejemplo): `Config::create()` las añade con `$container->set()` al leer la
-      config, y el contenedor compilado lo rechaza con `LogicException`. Ya pasaba antes y está documentado en el
-      README (alternativa: `$kernel->getBuilder()->addDefinitions()`). Arreglarlo exige leer esos archivos antes de
-      construir el contenedor, con el mismo problema que la decisión 1 de la Fase 2.
 - [ ] Sesiones, como plugin. Salió de la Fase 3: una API JSON suele usar tokens sin estado y nada depende de ellas.
 - [ ] Errores en HTML, con el plugin HTML (decisión 4 de la Fase 3).
 - [ ] Seguimiento de los fallos de league/route 7.0.0, avisados en las issues
@@ -77,6 +72,9 @@ provider y tenga sus propios tests; y la CI siga en verde.
    después de construir el contenedor. No desde `config.yml`: la config es un servicio del contenedor y se lee
    después de construirlo, mientras que `register()` corre antes; además, una clase en YAML queda fuera de psalm y
    del IDE. Se puede añadir más adelante sin romper nada.
+   *Tras `v1.1.1`*: la config ya se lee en `Kernel::build()`, antes de los `register()`, para que la clave
+   `definitions` funcione con el contenedor compilado. La primera razón ya no vale, pero la segunda sí, y la decisión
+   se mantiene.
 2. **Plugins en este repo**, en `src/Plugin/<Nombre>/` (`Touch\Plugin\...`). Sus paquetes van a `suggest` y
    `require-dev`; `conflict` acota las versiones soportadas, y cada provider falla con un mensaje claro si falta su
    paquete (`AbstractServiceProvider::requirePackage()`). Los plugins de desarrollo (Whoops, Clockwork) solo lo
@@ -260,3 +258,10 @@ Publicada en Packagist como `v1.1.1`.
       los que Guzzle añada.
 - [x] Avisados los fallos de league/route 7.0.0 en sus issues #368 y #369, con un script que reproduce cada uno
       (comprobados en 5.1.2, 6.2.0 y 7.0.0).
+- [x] La clave `definitions` de `config.yml` funciona con el contenedor compilado. Antes, `Config::create()` añadía
+      sus archivos con `$container->set()` al cargarse la config, y un contenedor compilado lo rechaza con
+      `LogicException`. Ahora `Kernel::build()` lee `config.yml` una sola vez, antes de construir el contenedor, y
+      añade al builder, por este orden, los `register()` de los providers, los archivos de `definitions` (que siguen
+      ganando a todo) y `'config'`, para que nada la reemplace. Mismos errores y mensajes en `Application::create()`, y
+      dos nuevos: un archivo de `definitions` que no devuelve un array (antes, un aviso de PHP y se ignoraba) y un
+      `Kernel` construido dos veces. La clave `definitions`, que no estaba documentada, entra en el README.

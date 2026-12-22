@@ -19,7 +19,7 @@ final class Kernel
 {
     private ?Container $container = null;
     private string $projectPath;
-    private string $nameConfig;
+    private string $configFile;
     private ContainerBuilder $builder;
 
     /** @var ServiceProvider[] */
@@ -32,15 +32,12 @@ final class Kernel
     {
         $this->projectPath = $this->makePath($projectPath);
         // makePath() keeps a directory as is and strips the file name of a config file
-        $this->nameConfig = $this->projectPath === $projectPath ? "config.yml" : basename($projectPath);
+        $nameConfig = $this->projectPath === $projectPath ? "config.yml" : basename($projectPath);
+        $this->configFile = "{$this->projectPath}/{$nameConfig}";
 
         $builder = new ContainerBuilder();
         $builder->addDefinitions(__DIR__ . "/../config.php");
         $builder->addDefinitions([
-            "config" => factory([ConfigFactory::class, "create"])->parameter(
-                "path",
-                "{$this->projectPath}/{$this->nameConfig}",
-            ),
             // A value, not a closure: PHP-DI cannot compile a closure that uses $this.
             "path" => $this->projectPath,
         ]);
@@ -99,16 +96,31 @@ final class Kernel
     }
 
     /**
-     * Registers the providers and builds the container.
+     * Loads the config, registers the providers and builds the container.
      *
-     * @internal Application::create() calls it: calling it before builds the container twice.
+     * @internal Application::create() calls it: do not call it before.
+     *
+     * @throws \LogicException if build() was already called
      */
     public function build(): void
     {
+        if ($this->building) {
+            throw new \LogicException('A kernel can only be built once: give each application its own Kernel');
+        }
         $this->building = true;
+        // Read before the container exists: the `definitions` key has to reach the builder, because a compiled
+        // container rejects definitions set at runtime. The object is never compiled, so each request reads the file.
+        $config = ConfigFactory::create($this->configFile);
+
         foreach ($this->providers as $provider) {
             $provider->register($this->builder);
         }
+        // Added after the providers: the last definition wins, and the ones of config.yml override all others.
+        foreach (ConfigFactory::definitions($config, $this->projectPath) as $definitions) {
+            $this->builder->addDefinitions($definitions);
+        }
+        // Last of all: 'config' belongs to Touch and no other definition replaces it.
+        $this->builder->addDefinitions(['config' => $config]);
         $this->container = $this->builder->build();
 
         foreach ($this->providers as $provider) {
