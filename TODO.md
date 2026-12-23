@@ -76,11 +76,14 @@ Clockwork y guardar la sesión en una caché PSR-6 (`mezzio/mezzio-session-cache
 Cada paso es un commit con `composer check` en verde, y añade sus clases `@api` a la tabla del README y a
 `PublicApiTest`, que lo exige. Versión: `v1.3.0`, porque nada rompe compatibilidad.
 
-- [ ] 1. Núcleo: errores en HTML (decisiones 1 y 2). La interfaz recibe el request, la respuesta con su status y sus
-      cabeceras, los miembros del problem (`errors` incluido y, con `debug`, `exception`) y la excepción.
-      `TouchStrategy` la toma del contenedor (un parámetro opcional al final del constructor, compatible) y elige con
-      los pesos `q` de `Accept`. Si la interfaz lanza, se responde problem+json y se registra. Tests: un navegador
-      recibe HTML; `*/*`, `application/json`, sin `Accept` o con empate, JSON; sin la interfaz no cambia nada.
+- [x] 1. Núcleo: errores en HTML (decisiones 1 y 2). La interfaz `Touch\Http\HtmlErrorRenderer` recibe el request, la
+      respuesta con su status y sus cabeceras, los miembros del problem (`errors` como array y, con `debug`,
+      `exception`) y la excepción. `TouchStrategy` la toma del contenedor (un parámetro opcional al final del
+      constructor, compatible) y `AcceptHeader` elige con los pesos `q` de `Accept`. Si la interfaz lanza, se responde
+      problem+json en una respuesta nueva (el cuerpo que tocó es un stream compartido) y se registra, también en un
+      4xx. El `Content-Type` de una excepción HTTP no pasa a la página, y la petición que Guzzle rechaza conserva
+      `Accept`, para que su 400 también salga en HTML. Tests: un navegador recibe HTML; `*/*`, `application/json`,
+      sin `Accept` o con empate, JSON; sin la interfaz no cambia nada.
 - [ ] 2. Twig: páginas de error con `TwigProvider(errorPages: true)`, también con el contenedor compilado. Busca
       `errors/<status>.twig`, luego `errors/error.twig` y, si no hay ninguna, una plantilla de Touch. Reciben `status`,
       `title`, `detail`, `errors` y, solo con `debug`, `exception`, escapados por Twig. Tests en la suite `plugins` y

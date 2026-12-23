@@ -30,6 +30,7 @@ class PublicApiTest extends TestCase
         'Touch\Exceptions\ConfigNotFoundException',
         'Touch\Exceptions\InvalidConfigException',
         'Touch\Exceptions\MissingPackageException',
+        'Touch\Http\HtmlErrorRenderer',
         'Touch\Http\InputValidator',
         'Touch\Http\Request',
         'Touch\Http\Response',

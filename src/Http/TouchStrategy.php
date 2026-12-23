@@ -15,7 +15,8 @@ use Throwable;
 use Touch\Log\ErrorLogLogger;
 
 /**
- * league/route's JSON strategy with the errors of Touch (problem+json, 404 and 405 included).
+ * league/route's JSON strategy with the errors of Touch (problem+json, or HTML with an HtmlErrorRenderer; 404 and 405
+ * included).
  *
  * @api
  */
@@ -28,6 +29,7 @@ final class TouchStrategy extends JsonStrategy
         private bool $debug = false,
         int $jsonFlags = 0,
         ?LoggerInterface $logger = null,
+        private readonly ?HtmlErrorRenderer $htmlErrorRenderer = null,
     ) {
         parent::__construct($responseFactory, $jsonFlags);
         $this->logger = $logger ?? new ErrorLogLogger();
@@ -36,7 +38,12 @@ final class TouchStrategy extends JsonStrategy
     #[\Override]
     public function getThrowableHandler(): MiddlewareInterface
     {
-        return new ThrowableHandler($this->responseFactory, $this->debug, $this->logger);
+        return new ThrowableHandler(
+            $this->responseFactory,
+            $this->debug,
+            $this->logger,
+            $this->htmlErrorRenderer,
+        );
     }
 
     /**

@@ -49,8 +49,9 @@ final class ServerRequest
 
     /**
      * Guzzle does not accept some headers that PHP lets through, such as a value with a control character. The request
-     * is created on boot, outside the router, so instead of throwing this gives a request without headers or body that
-     * the router answers with a 400. Guzzle's message is dropped: it has the value of the header, maybe a credential.
+     * is created on boot, outside the router, so instead of throwing this gives a request without body and with no
+     * header but `Accept`, which the router answers with a 400. Guzzle's message is dropped: it has the value of the
+     * header, maybe a credential.
      */
     private static function rejected(): Request
     {
@@ -60,6 +61,15 @@ final class ServerRequest
             $uri = '/';
         }
         $request = new Request($_SERVER['REQUEST_METHOD'] ?? 'GET', $uri, serverParams: $_SERVER);
+
+        try {
+            // It chooses the format of the 400: HTML or problem+json.
+            if (isset($_SERVER['HTTP_ACCEPT'])) {
+                $request = $request->withHeader('Accept', $_SERVER['HTTP_ACCEPT']);
+            }
+        } catch (\InvalidArgumentException) {
+            // It is the header that is not valid.
+        }
 
         return $request->withAttribute(
             Request::REJECTION,

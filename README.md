@@ -131,10 +131,56 @@ The status line always carries the standard phrase (`400 Bad Request`), never th
 [Validation](#validation). A request that cannot be read, such as one with a control character in a header, answers
 `400` and no route runs.
 
+### HTML error pages
+A web application can show its errors as pages. Implement `Touch\Http\HtmlErrorRenderer` and register it in the
+container, before creating the application (or in a service provider):
+
+```php
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use Touch\Http\HtmlErrorRenderer;
+
+class MyErrorPages implements HtmlErrorRenderer
+{
+    public function render(
+        ServerRequestInterface $request,
+        ResponseInterface $response,
+        array $problem,
+        Throwable $exception,
+    ): ResponseInterface {
+        $title = htmlspecialchars($problem['title'] ?? 'Error');
+        $detail = htmlspecialchars($problem['detail'] ?? '');
+        $response->getBody()->write("<!doctype html><h1>{$problem['status']} {$title}</h1><p>{$detail}</p>");
+
+        return $response;
+    }
+}
+
+$kernel = new Kernel(dirname(__DIR__));
+$kernel->getBuilder()->addDefinitions([HtmlErrorRenderer::class => \DI\autowire(MyErrorPages::class)]);
+$app = Application::create($kernel);
+```
+
+The page is used only when the client prefers HTML: its `Accept` header names `text/html` (or
+`application/xhtml+xml`) with more weight than JSON, as a browser does. `fetch()` and curl (`*/*`), a request without
+`Accept` and a tie still get `application/problem+json`, so an API in the same application does not change.
+
+- `$response` has the status and the headers of the error (such as `Allow` on a `405`) and an empty body. Write the
+  page in it and return it; `Content-Type` is `text/html; charset=utf-8` unless you set another.
+- `$problem` has the members of the problem+json: `type`, `title`, `status`, `detail` (if any), `errors` (on a `422`,
+  as an array) and `exception` (only with `debug`).
+- `$exception` is the original exception, also without `debug`. Use it to choose a page, but never print its
+  message or trace: they are in `$problem['exception']` only with `debug`, as in the JSON.
+- Escape everything you print: the messages can hold any text, also from the client.
+
+Once a renderer is registered, every error answer (HTML or JSON) carries `Vary: Accept`, so that caches keep both
+apart. If the renderer throws, the error is answered as `application/problem+json` and the failure is logged.
+
 ### Logging
-Every `500` is logged, with or without `debug`; `4xx` errors are not. Touch uses the `Psr\Log\LoggerInterface` of the
-container if there is one, and `error_log()` otherwise (stderr under FPM or Docker). To use your own logger, register
-it before creating the application (or in a service provider):
+Every `500` is logged, with or without `debug`; `4xx` errors are not, but an [HTML error page](#html-error-pages) that
+fails is, whatever the status. Touch uses the `Psr\Log\LoggerInterface` of the container if there is one, and
+`error_log()` otherwise (stderr under FPM or Docker). To use your own logger, register it before creating the
+application (or in a service provider):
 
 ```php
 use Psr\Log\LoggerInterface;
@@ -731,7 +777,7 @@ The `@api` classes, by namespace:
 | `Touch` | `Application` |
 | `Touch\Core` | `Kernel` |
 | `Touch\Core\Contracts` | `ServiceProvider`, `TerminableProvider`, `AbstractServiceProvider` |
-| `Touch\Http` | `Request`, `Response`, `Route`, `Router`, `TouchStrategy`, `InputValidator`, `ValidationException` |
+| `Touch\Http` | `Request`, `Response`, `Route`, `Router`, `TouchStrategy`, `InputValidator`, `ValidationException`, `HtmlErrorRenderer` |
 | `Touch\Exceptions` | `InvalidConfigException`, `ConfigNotFoundException`, `MissingPackageException` |
 | `Touch\Plugin\Twig` | `TwigProvider`, `EngineTemplate` |
 | `Touch\Plugin\Eloquent` | `EloquentProvider` |
