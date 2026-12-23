@@ -134,6 +134,17 @@ class CompiledContainerTest extends TestCase
     }
 
     #[Test]
+    public function twig_draws_the_error_pages(): void
+    {
+        $app = $this->app('production', new TwigProvider(errorPages: true));
+
+        $response = $app->handle(new ServerRequest('GET', '/nope', ['Accept' => 'text/html']));
+
+        $this->assertSame(404, $response->getStatusCode());
+        $this->assertStringContainsString('<h1>404 Not Found</h1>', (string) $response->getBody());
+    }
+
+    #[Test]
     public function clockwork_records_the_requests_with_debug_on(): void
     {
         $app = $this->app('testing-debug', new ClockworkProvider($this->clockworkOptions()));

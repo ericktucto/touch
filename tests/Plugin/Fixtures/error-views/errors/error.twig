@@ -1,0 +1,5 @@
+<p>user error</p>
+<p>status={{ status }} title={{ title }} detail={{ detail }} exception={{ exception is null ? 'none' : exception.class }}</p>
+{% for field, messages in errors %}
+<p>{{ field }}: {{ messages|join(', ') }}</p>
+{% endfor %}

@@ -4,12 +4,15 @@ namespace Touch\Plugin\Twig;
 
 use DI\ContainerBuilder;
 use Touch\Core\Contracts\AbstractServiceProvider;
+use Touch\Http\HtmlErrorRenderer;
 use Twig\Environment;
 
+use function DI\autowire;
 use function DI\factory;
 
 /**
- * Twig: registers `Twig\Environment` with the views folder of the `views` config key.
+ * Twig: registers `Twig\Environment` with the views folder of the `views` config key and, with `errorPages`, the
+ * HtmlErrorRenderer that answers the errors as HTML pages to the clients that prefer HTML.
  *
  * @api
  */
@@ -17,8 +20,13 @@ final class TwigProvider extends AbstractServiceProvider
 {
     /**
      * @param array<string, mixed> $options Options for Twig\Environment (cache, debug, strict_variables...).
+     * @param bool $errorPages Draw the errors with `errors/<status>.twig`, `errors/error.twig` or, without them, a
+     * template of Touch.
      */
-    public function __construct(private readonly array $options = []) {}
+    public function __construct(
+        private readonly array $options = [],
+        private readonly bool $errorPages = false,
+    ) {}
 
     #[\Override]
     public function register(ContainerBuilder $builder): void
@@ -28,5 +36,8 @@ final class TwigProvider extends AbstractServiceProvider
         $builder->addDefinitions([
             Environment::class => factory([EnvironmentFactory::class, 'create'])->parameter('options', $this->options),
         ]);
+        if ($this->errorPages) {
+            $builder->addDefinitions([HtmlErrorRenderer::class => autowire(ErrorPages::class)]);
+        }
     }
 }

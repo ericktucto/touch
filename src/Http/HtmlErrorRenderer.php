@@ -12,7 +12,7 @@ use Throwable;
  *
  * The implementation is responsible for escaping the HTML: the messages and the `exception` member hold arbitrary
  * text. `$exception` is the original exception, also without debug: use it to choose a page, but print its details
- * only from the `exception` member of `$problem`, which is there only with debug. If it throws, Touch answers
+ * only from the `exception` member of `$problem`, which is there only on a 500 with debug. If it throws, Touch answers
  * problem+json instead and logs the failure.
  *
  * @api
@@ -22,7 +22,7 @@ interface HtmlErrorRenderer
     /**
      * @param ResponseInterface $response the error response with its status and headers, and an empty body
      * @param array<string, mixed> $problem the members of the problem+json: `type`, `title` (if any), `status`,
-     * `detail` (if any), `errors` (on a 422, as an array) and `exception` (only with debug)
+     * `detail` (if any), `errors` (on a 422, as an array) and `exception` (only on a 500 with debug)
      * @return ResponseInterface $response with the HTML as its body
      */
     public function render(

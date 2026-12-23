@@ -84,10 +84,14 @@ Cada paso es un commit con `composer check` en verde, y añade sus clases `@api`
       4xx. El `Content-Type` de una excepción HTTP no pasa a la página, y la petición que Guzzle rechaza conserva
       `Accept`, para que su 400 también salga en HTML. Tests: un navegador recibe HTML; `*/*`, `application/json`,
       sin `Accept` o con empate, JSON; sin la interfaz no cambia nada.
-- [ ] 2. Twig: páginas de error con `TwigProvider(errorPages: true)`, también con el contenedor compilado. Busca
+- [x] 2. Twig: páginas de error con `TwigProvider(errorPages: true)`, también con el contenedor compilado. Busca
       `errors/<status>.twig`, luego `errors/error.twig` y, si no hay ninguna, una plantilla de Touch. Reciben `status`,
-      `title`, `detail`, `errors` y, solo con `debug`, `exception`, escapados por Twig. Tests en la suite `plugins` y
-      de punta a punta: 404 y 500 pedidos por un navegador y por curl.
+      `title`, `detail`, `errors` y, solo en un 500 con `debug`, `exception`, siempre definidas (`strict_variables`).
+      El renderer (`ErrorPages`) pide `Twig\Environment` al pintar y no al construirse, porque se construye en cada
+      petición y un directorio de vistas que no existe tumbaría también las que no tienen error. La plantilla de
+      Touch se carga con `createTemplate()`, sin tocar el loader de la aplicación, y escapa cada variable con `e`
+      aunque la aplicación desactive `autoescape`. Tests en la suite `plugins` y de punta a punta: 404 y 500 pedidos
+      por un navegador y por curl.
 - [ ] 3. `Response::redirect()` en el núcleo y plugin de sesiones (decisiones 3 y 4). Paquetes de Mezzio en
       `require-dev`, `suggest` y `conflict`, y fuera del job "Core without plugins" de la CI. `SessionProvider` acepta
       las opciones de la cookie (nombre, duración, path, dominio, `secure`, `samesite`) y envuelve el router con la

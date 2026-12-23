@@ -132,8 +132,10 @@ The status line always carries the standard phrase (`400 Bad Request`), never th
 `400` and no route runs.
 
 ### HTML error pages
-A web application can show its errors as pages. Implement `Touch\Http\HtmlErrorRenderer` and register it in the
-container, before creating the application (or in a service provider):
+A web application can show its errors as pages. The Twig plugin brings them ready with
+`new TwigProvider(errorPages: true)`, see [Error pages](#error-pages). To draw them yourself, implement
+`Touch\Http\HtmlErrorRenderer` and register it in the container, before creating the application (or in a service
+provider):
 
 ```php
 use Psr\Http\Message\ResponseInterface;
@@ -168,9 +170,9 @@ The page is used only when the client prefers HTML: its `Accept` header names `t
 - `$response` has the status and the headers of the error (such as `Allow` on a `405`) and an empty body. Write the
   page in it and return it; `Content-Type` is `text/html; charset=utf-8` unless you set another.
 - `$problem` has the members of the problem+json: `type`, `title`, `status`, `detail` (if any), `errors` (on a `422`,
-  as an array) and `exception` (only with `debug`).
+  as an array) and `exception` (only on a `500` with `debug`).
 - `$exception` is the original exception, also without `debug`. Use it to choose a page, but never print its
-  message or trace: they are in `$problem['exception']` only with `debug`, as in the JSON.
+  message or trace: they are in `$problem['exception']` only on a `500` with `debug`, as in the JSON.
 - Escape everything you print: the messages can hold any text, also from the client.
 
 Once a renderer is registered, every error answer (HTML or JSON) carries `Vary: Accept`, so that caches keep both
@@ -336,6 +338,40 @@ $kernel->addProvider(new TwigProvider(['cache' => dirname(__DIR__) . '/var/twig'
 ```
 
 If `twig/twig` is not installed, the provider throws `MissingPackageException` when the application boots.
+
+#### Error pages
+The provider can also draw the errors (`404`, `500`...) as HTML pages. It is off by default:
+
+```php
+$kernel->addProvider(new TwigProvider(errorPages: true));
+```
+
+They are used only when the client prefers HTML, as a browser does; `fetch()` and curl still get
+`application/problem+json`, see [HTML error pages](#html-error-pages). The first template found draws the page:
+
+1. `errors/<status>.twig` in your views directory, such as `errors/404.twig`.
+2. `errors/error.twig`, for the statuses without their own.
+3. A plain page that comes with Touch, so no template is needed.
+
+Every template receives these variables, always defined (also with `strict_variables`):
+
+| Variable | Content |
+|---|---|
+| `status` | The status code, such as `404` |
+| `title` | The standard phrase, such as `Not Found`; empty if the status has none |
+| `detail` | The message of an HTTP exception, or `null` |
+| `errors` | On a `422`, the messages of each field; otherwise an empty array |
+| `exception` | Only on a `500` with `debug`, an array with `class`, `message`, `file`, `line` and `trace`; otherwise `null` |
+
+```twig
+{# views/errors/404.twig #}
+<h1>{{ status }} {{ title }}</h1>
+{% if detail %}<p>{{ detail }}</p>{% endif %}
+```
+
+`detail`, `errors` and `exception` can hold any text, also from the client, so your templates must escape them. Twig
+does it by default; if you turn `autoescape` off, use the `e` filter. If a template fails, the error is answered as
+`application/problem+json` and the failure is logged.
 
 ### Eloquent
 Database access with Eloquent ORM (versions 12 and 13). Install the package and add the provider before
