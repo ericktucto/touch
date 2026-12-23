@@ -81,6 +81,7 @@ jobs:
         run: >-
           composer remove --dev --no-progress --no-interaction
           filp/whoops twig/twig illuminate/database illuminate/events itsgoingd/clockwork
+          mezzio/mezzio-session mezzio/mezzio-session-ext mezzio/mezzio-flash
 
       - name: Run core tests
         run: ./vendor/bin/phpunit --testsuite core --testdox

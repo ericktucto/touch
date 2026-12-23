@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://schema.phpunit.de/12.5/phpunit.xsd" bootstrap="tests/bootstrap.php" colors="true">
+  <!-- SessionProvider turns it on at boot, which PHP does not allow once PHPUnit has printed. -->
+  <php>
+    <ini name="session.use_strict_mode" value="1"/>
+  </php>
   <testsuites>
     <testsuite name="core">
       <directory>tests/Integration</directory>

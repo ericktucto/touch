@@ -75,7 +75,10 @@
     "filp/whoops": "^2.15",
     "twig/twig": "^3.0",
     "illuminate/database": "^12.0 || ^13.0",
-    "itsgoingd/clockwork": "^5.1"
+    "itsgoingd/clockwork": "^5.1",
+    "mezzio/mezzio-session": "^1.18",
+    "mezzio/mezzio-session-ext": "^1.22",
+    "mezzio/mezzio-flash": "^1.11"
   },
   "suggest": {
     "twig/twig": "HTML templates with Touch\\Plugin\\Twig\\TwigProvider (^3.0)",
@@ -83,6 +86,9 @@
     "filp/whoops": "Error pages with Touch\\Plugin\\Whoops\\WhoopsProvider, as a dev dependency (^2.15)",
     "itsgoingd/clockwork": "Debugger with Touch\\Plugin\\Clockwork\\ClockworkProvider, as a dev dependency (^5.1)",
     "illuminate/events": "Eloquent queries in Clockwork, as a dev dependency (^12.0 || ^13.0)",
+    "mezzio/mezzio-session-ext": "Sessions with Touch\\Plugin\\Session\\SessionProvider (^1.22)",
+    "mezzio/mezzio-session": "Session and flash types of the sessions plugin, installed with the two others (^1.18)",
+    "mezzio/mezzio-flash": "Flash messages of the sessions plugin (^1.11)",
     "symfony/var-dumper": "dump() and dd() while developing"
   },
   "conflict": {
@@ -90,6 +96,9 @@
     "illuminate/database": "<12.0 || >=14.0",
     "illuminate/events": "<12.0 || >=14.0",
     "filp/whoops": "<2.15 || >=3.0",
-    "itsgoingd/clockwork": "<5.1 || >=6.0"
+    "itsgoingd/clockwork": "<5.1 || >=6.0",
+    "mezzio/mezzio-session": "<1.18 || >=2.0",
+    "mezzio/mezzio-session-ext": "<1.22 || >=2.0",
+    "mezzio/mezzio-flash": "<1.11 || >=2.0"
   }
 }

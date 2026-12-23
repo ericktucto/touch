@@ -40,6 +40,7 @@ class PublicApiTest extends TestCase
         'Touch\Http\ValidationException',
         'Touch\Plugin\Clockwork\ClockworkProvider',
         'Touch\Plugin\Eloquent\EloquentProvider',
+        'Touch\Plugin\Session\SessionProvider',
         'Touch\Plugin\Twig\EngineTemplate',
         'Touch\Plugin\Twig\TwigProvider',
         'Touch\Plugin\Whoops\WhoopsProvider',

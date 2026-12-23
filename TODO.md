@@ -92,14 +92,23 @@ Cada paso es un commit con `composer check` en verde, y añade sus clases `@api`
       Touch se carga con `createTemplate()`, sin tocar el loader de la aplicación, y escapa cada variable con `e`
       aunque la aplicación desactive `autoescape`. Tests en la suite `plugins` y de punta a punta: 404 y 500 pedidos
       por un navegador y por curl.
-- [ ] 3. `Response::redirect()` en el núcleo y plugin de sesiones (decisiones 3 y 4). Paquetes de Mezzio en
+- [x] 3. `Response::redirect()` en el núcleo y plugin de sesiones (decisiones 3 y 4). Paquetes de Mezzio en
       `require-dev`, `suggest` y `conflict`, y fuera del job "Core without plugins" de la CI. `SessionProvider` acepta
-      las opciones de la cookie (nombre, duración, path, dominio, `secure`, `samesite`) y envuelve el router con la
-      sesión y los mensajes flash. Si la salida ya empezó (un `echo` o `dump()` sin `output_buffering`), PHP no puede
-      abrir la sesión y solo avisa, así que los datos se perderían: Touch lanza un error que dice en qué archivo y línea
-      empezó la salida. Tests de punta a punta, porque en PHPUnit su propia salida cuenta como cabeceras enviadas: la
-      sesión entre peticiones, el flash tras un redirect, `regenerate()` cambia la cookie, una ruta que no usa la
-      sesión no recibe cookie y un id inventado se rechaza.
+      las opciones de `PhpSessionPersistence` (nombre, duración, path, dominio, `secure`, `samesite`, caché,
+      `non_locking`), con `HttpOnly`, `SameSite=Lax` y `Secure` en https por defecto, y las valida al crear la
+      aplicación (`SameSite=None` exige `Secure`). Activa `session.use_strict_mode` y envuelve el router con la sesión y
+      los mensajes flash, que llegan como atributos del request. Un flash caduca con la siguiente petición que usa la
+      sesión, y una página que la usa lleva las cabeceras de caché (`nocache`) aunque no cambie. Con
+      mezzio-session-ext 1.22 hubo que arreglar en Touch (`Persistence`):
+      - Un id que el servidor no conoce: sin strict mode se aceptaba (fijación de sesión), y con él PHP lo cambiaba
+        pero Mezzio devolvía el de la cookie, así que la sesión no se guardaba nunca.
+      - Mezzio deja el strict mode apagado tras regenerar el id; con `non_locking`, el id de antes de un login o un
+        logout conservaba sus datos.
+      - `FlashMessageMiddleware` y `persistSession()` abrían la sesión de rutas que no la usan.
+      - En un proceso de larga vida, una petición sin cookie leía el `$_SESSION` de la anterior.
+      - Si la salida ya empezó (un `echo` o `dump()` sin `output_buffering`), o PHP no puede abrir o guardar la sesión
+        (un `save_path` sin permisos), PHP solo avisa y los datos se pierden: Touch responde 500 con el motivo.
+      Tests de punta a punta, porque en PHPUnit su propia salida cuenta como cabeceras enviadas.
 - [ ] 4. CSRF (decisión 5): un middleware `@api` que pide el token en POST, PUT, PATCH y DELETE (campo `_token` o
       cabecera `X-CSRF-Token`) y responde 403, en HTML o JSON según la decisión 1. Funciones `csrf_token()` y
       `csrf_field()` en Twig si `TwigProvider` está registrado, enganchadas desde el plugin de sesiones (como hace
@@ -112,6 +121,11 @@ Cada paso es un commit con `composer check` en verde, y añade sus clases `@api`
 ## Más adelante
 
 Sin fase asignada.
+
+- [ ] Avisar a mezzio-session-ext de los fallos que Touch arregla en `Touch\Plugin\Session\Persistence` (paso 3 de la
+      Fase 4): el id que PHP rechaza en strict mode y que Mezzio sigue usando, el strict mode que queda apagado tras
+      regenerar, el id viejo que conserva sus datos con `non_locking` y el `$_SESSION` de la petición anterior en un
+      proceso de larga vida. Cuando lo publiquen, quitar de Touch lo que ya no haga falta.
 
 - [ ] Seguimiento de los fallos de league/route 7.0.0, avisados en las issues
       [#368](https://github.com/thephpleague/route/issues/368) (rutas con el mismo método y path en hosts distintos)

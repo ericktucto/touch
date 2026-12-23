@@ -1,0 +1,94 @@
+<?php
+
+/**
+ * Front controller of the PHP built-in server that SessionServerTest starts: a real Touch application with the
+ * sessions plugin. The sessions are saved in the directory of the TOUCH_SESSION_DIR environment variable, and
+ * TOUCH_SESSION_OPTIONS has the options of the provider as JSON.
+ */
+
+use Mezzio\Flash\FlashMessagesInterface;
+use Mezzio\Session\SessionInterface;
+use Touch\Application;
+use Touch\Core\Kernel;
+use Touch\Http\Request;
+use Touch\Http\Response;
+use Touch\Plugin\Session\SessionProvider;
+
+require dirname(__DIR__, 4) . '/vendor/autoload.php';
+
+// The built-in server has no TLS: this header lets a test pose as an https request.
+if (isset($_SERVER['HTTP_X_TEST_HTTPS'])) {
+    $_SERVER['HTTPS'] = 'on';
+}
+ini_set('session.save_path', (string) getenv('TOUCH_SESSION_DIR'));
+
+$kernel = new Kernel(dirname(__DIR__) . '/production.yml');
+$options = json_decode((string) getenv('TOUCH_SESSION_OPTIONS') ?: '[]', true, flags: JSON_THROW_ON_ERROR);
+$kernel->addProvider(new SessionProvider($options));
+$app = Application::create($kernel);
+
+$session = fn(Request $request): SessionInterface => $request->getAttribute(SessionInterface::class);
+$flash = fn(Request $request): FlashMessagesInterface => $request->getAttribute(FlashMessagesInterface::class);
+
+$app->route()->get('/visits', function (Request $request) use ($session) {
+    $visits = $session($request)->get('visits', 0) + 1;
+    $session($request)->set('visits', $visits);
+    return ['visits' => $visits];
+});
+$app->route()->get('/plain', fn() => ['status' => session_status()]);
+$app->route()->get('/me', fn(Request $request) => ['user' => $session($request)->get('user')]);
+$app->route()->post('/login', function (Request $request) use ($session) {
+    $session($request)->regenerate();
+    $session($request)->set('user', 'erick');
+    return ['ok' => true];
+});
+$app->route()->post('/logout', function (Request $request) use ($session) {
+    $session($request)->clear();
+    $session($request)->regenerate();
+    return ['ok' => true];
+});
+$app->route()->post('/flash', function (Request $request) use ($flash) {
+    $flash($request)->flash('notice', 'Saved');
+    return Response::redirect('/flash', 303);
+});
+$app->route()->get('/flash', fn(Request $request) => ['notice' => $flash($request)->getFlash('notice')]);
+$app->route()->get('/cached', function (Request $request) use ($session) {
+    $session($request)->get('user');
+    return Response::json([])->withHeader('Cache-Control', 'public, max-age=60');
+});
+$app->route()->get('/echo-then-write', function (Request $request) use ($session) {
+    echo 'early';
+    $session($request)->set('user', 'erick');
+    return [];
+});
+$app->route()->get('/echo-then-read', function (Request $request) use ($session) {
+    echo 'early';
+    return ['user' => $session($request)->get('user')];
+});
+$app->route()->get('/read-echo-write', function (Request $request) use ($session) {
+    $session($request)->get('user');
+    echo 'early';
+    $session($request)->set('user', 'other');
+    return [];
+});
+$app->route()->get('/echo-only', function () {
+    echo 'early';
+    return [];
+});
+
+// Two requests in the same process, as in a long-running server: nothing of the first one may reach the second.
+if (($_SERVER['REQUEST_URI'] ?? '') === '/two-requests') {
+    $app->handle(new Request('POST', '/login'));
+    $body = (string) $app->handle(new Request('GET', '/me'))->getBody();
+    echo json_encode(['second' => json_decode($body, true), 'strict' => ini_get('session.use_strict_mode')]);
+    return;
+}
+
+// A request that fails with the session open: what it leaves to the next one of the same process.
+if (($_SERVER['REQUEST_URI'] ?? '') === '/failed-request') {
+    $app->handle(new Request('GET', '/read-echo-write', ['Cookie' => $_SERVER['HTTP_COOKIE'] ?? '']));
+    echo ' status=', session_status(), ' data=', json_encode($_SESSION);
+    return;
+}
+
+$app->run();

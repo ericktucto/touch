@@ -18,6 +18,7 @@ templates, a database ORM and debugging tools are optional [plugins](#plugins).
     - [Twig](#twig)
     - [Eloquent](#eloquent)
     - [Clockwork](#clockwork)
+    - [Sessions](#sessions)
   - [Ecosystem](#ecosystem)
     - [Routing](#routing)
     - [Middleware](#middleware)
@@ -217,6 +218,7 @@ Each [plugin](#plugins) needs its own package, which is not installed with Touch
 | [Twig](#twig) | [twig/twig][twig-doc] | HTML templates |
 | [Eloquent](#eloquent) | [illuminate/database][eloquent-doc] | Laravel's ORM |
 | [Clockwork](#clockwork) | [itsgoingd/clockwork][clockwork-doc] (dev) | Debugger |
+| [Sessions](#sessions) | [mezzio/mezzio-session-ext][session-doc] and [mezzio/mezzio-flash][flash-doc] | Sessions and flash messages |
 
 ## Service providers
 A service provider hooks into the kernel lifecycle. Extend `Touch\Core\Contracts\AbstractServiceProvider` and
@@ -490,6 +492,130 @@ The `clock()` helper is registered, for example `clock('message')` adds a log li
 Clockwork exposes the data of every request, including database queries and headers. Never enable `debug` in
 production.
 
+### Sessions
+Sessions and flash messages, with [mezzio-session][session-doc] and [mezzio-flash][flash-doc] on PHP's native session.
+Install the packages and add the provider before `Application::create()`:
+
+```bash
+composer require mezzio/mezzio-session-ext mezzio/mezzio-flash
+```
+
+```php
+use Touch\Plugin\Session\SessionProvider;
+
+$kernel = new Kernel(dirname(__DIR__));
+$kernel->addProvider(new SessionProvider());
+$app = Application::create($kernel);
+```
+
+Every route receives the session and the flash messages as attributes of the request:
+
+```php
+use Mezzio\Flash\FlashMessagesInterface;
+use Mezzio\Session\SessionInterface;
+use Touch\Http\Request;
+use Touch\Http\Response;
+
+$app->route()->get('/cart', function (Request $request) {
+    $session = $request->getAttribute(SessionInterface::class);
+    $messages = $request->getAttribute(FlashMessagesInterface::class);
+
+    return Response::json([
+        'items' => $session->get('items', []),
+        'notice' => $messages->getFlash('notice'),
+    ]);
+});
+```
+
+After a login, call `regenerate()` so that the session gets a new id, and on logout empty it and regenerate it too:
+
+```php
+$app->route()->post('/login', function (Request $request) use ($users) {
+    $user = $users->authenticate($request->body('email'), $request->body('password'));
+    if ($user === null) {
+        return Response::redirect('/login', 303);
+    }
+    $session = $request->getAttribute(SessionInterface::class);
+    $session->regenerate();
+    $session->set('user_id', $user->id);
+
+    return Response::redirect('/', 303);
+});
+
+$app->route()->post('/logout', function (Request $request) {
+    $session = $request->getAttribute(SessionInterface::class);
+    $session->clear();
+    $session->regenerate();
+
+    return Response::redirect('/', 303);
+});
+```
+
+A flash message is written in one request and read in a later one, such as the page after a redirect:
+
+```php
+$app->route()->post('/profile', function (Request $request) {
+    // save the profile...
+    $request->getAttribute(FlashMessagesInterface::class)->flash('notice', 'Profile saved');
+
+    return Response::redirect('/profile', 303);
+});
+
+$app->route()->get('/profile', fn(Request $request) => Response::json([
+    'notice' => $request->getAttribute(FlashMessagesInterface::class)->getFlash('notice'),
+]));
+```
+
+The message lasts until the next request that uses the session, whether it reads the message or not: requests that do
+not touch the session, such as those of an API, do not consume it.
+
+The session is only opened when a route uses it (or the flash messages), so the routes of an API get no cookie.
+Changes are saved after the route returns, also when it ends in an error.
+
+A response of a route that used the session gets the cache headers of `cache_limiter` (by default, `nocache`), also
+when nothing changed, unless it has its own.
+
+`SessionProvider` takes the options of Mezzio's `PhpSessionPersistence`. What you do not give comes from `php.ini`,
+except these defaults of Touch:
+
+| Option | Default | Meaning |
+|---|---|---|
+| `name` | `session.name` | Name of the cookie: not only digits, no spaces, `=`, `,`, `;`, `.` or `[` |
+| `cookie_lifetime` | `session.cookie_lifetime` | Seconds; `0` lasts until the browser is closed |
+| `cookie_path` | `session.cookie_path` | Path of the cookie, without `;` |
+| `cookie_domain` | `session.cookie_domain` | Domain of the cookie, without `;` |
+| `cookie_secure` | `'auto'` | `Secure` only when the request is `https`; `true` or `false` to fix it |
+| `cookie_httponly` | `true` | JavaScript cannot read the cookie |
+| `cookie_samesite` | `'Lax'` | `'Strict'`, `'Lax'`, `'None'` (needs `cookie_secure: true`) or `''` to not send it |
+| `cache_limiter` | `session.cache_limiter` | `'nocache'`, `'private'`, `'private_no_expire'`, `'public'` or `''`: cache headers of the responses that use the session |
+| `cache_expire` | `session.cache_expire` | Minutes, for the `public` and `private` cache limiters |
+| `persistence` | | `['ext' => ['non_locking' => bool, 'delete_cookie_on_empty_session' => bool]]` |
+
+An unknown option or an invalid value throws `InvalidArgumentException` when the application is created. The numbers
+are integers, 0 or more, and `cookie_httponly` and the keys of `persistence.ext` are booleans. `'None'` needs
+`cookie_secure => true` (not `'auto'`) because browsers drop a `SameSite=None` cookie without `Secure`.
+
+If PHP cannot open or save the session (a `session.save_path` that does not exist, Redis down...), the request answers
+`500`, without the session cookie, and the error is logged.
+
+```php
+$kernel->addProvider(new SessionProvider(['name' => 'app', 'cookie_secure' => true]));
+```
+
+- `cookie_secure: 'auto'` depends on the scheme PHP sees. Behind a proxy that terminates TLS, PHP sees `http`: set it
+  to `true`.
+- The plugin turns `session.use_strict_mode` on, so that PHP does not accept a session id made up by a client.
+  `session.auto_start` must be off.
+- `php.ini` says where the sessions are saved and how long they last (`session.save_handler`, `session.save_path`,
+  `session.gc_maxlifetime`).
+- PHP locks the session during the request: a slow request holds back the others of the same user that use it. With
+  `persistence.ext.non_locking` it is read without keeping the lock, and then two requests can overwrite each other's
+  changes.
+- Do not print anything (`echo`, `dump()`...) before using the session. Without `output_buffering`, PHP cannot open a
+  session once output has started, so Touch throws a `LogicException` with the file and line where it started.
+
+If a package is missing, the provider throws `MissingPackageException` when the application boots.
+
 ## Ecosystem
 ### Routing
 Routes map a method and a path to a handler: a closure, `[Controller::class, "method"]` or an invokable class.
@@ -682,6 +808,22 @@ $app->route()->get("/html", fn () => Response::html("<h3>My first app</h3>", 200
 If the data cannot be encoded as JSON (`NAN`, `INF`, invalid UTF-8), `Response::json()` throws a `JsonException`, which
 answers a `500` that is logged, see [Errors](#errors).
 
+`Response::redirect($url, $status)` answers with a `Location` header and an empty body. The status is `302` by default,
+and only `301`, `302`, `303`, `307` and `308` are accepted. After a `POST`, use `303`: the browser follows it with a
+`GET`, so reloading the page does not send the form again.
+
+```php
+<?php
+// code ...
+$app->route()->post("/users", function (Request $request) {
+    // create the user...
+    return Response::redirect("/users", 303);
+});
+```
+
+Never redirect to a URL that comes from the request (`?next=...`) without checking it: an attacker could send your
+users to another site with a link to yours (open redirect). Accept only the paths you expect.
+
 #### Grouping routes
 Routes can be grouped ([see docs](https://route.thephpleague.com/7.x/routes/)); `Touch\Http\Route` lets you define
 a group in its own class.
@@ -817,6 +959,7 @@ The `@api` classes, by namespace:
 | `Touch\Exceptions` | `InvalidConfigException`, `ConfigNotFoundException`, `MissingPackageException` |
 | `Touch\Plugin\Twig` | `TwigProvider`, `EngineTemplate` |
 | `Touch\Plugin\Eloquent` | `EloquentProvider` |
+| `Touch\Plugin\Session` | `SessionProvider` |
 | `Touch\Plugin\Whoops` | `WhoopsProvider` |
 | `Touch\Plugin\Clockwork` | `ClockworkProvider` |
 
@@ -920,5 +1063,7 @@ Three members of these classes are `@internal`: `Application::__construct()` (cr
 [eloquent-doc]: https://packagist.org/packages/illuminate/database
 [twig-doc]: https://twig.symfony.com/
 [clockwork-doc]: https://underground.works/clockwork/
+[session-doc]: https://docs.mezzio.dev/mezzio-session/
+[flash-doc]: https://docs.mezzio.dev/mezzio-flash/
 [valitron-doc]: https://github.com/vlucas/valitron
 [valitron-rules]: https://github.com/vlucas/valitron#built-in-validation-rules

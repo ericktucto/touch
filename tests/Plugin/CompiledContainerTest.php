@@ -8,10 +8,12 @@ use GuzzleHttp\Psr7\ServerRequest;
 use Illuminate\Database\Capsule\Manager;
 use Illuminate\Database\ConnectionResolverInterface;
 use Illuminate\Database\Eloquent\Model;
+use Mezzio\Session\SessionInterface;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Psr\Http\Message\ServerRequestInterface;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Touch\Application;
@@ -19,6 +21,7 @@ use Touch\Core\Contracts\ServiceProvider;
 use Touch\Core\Kernel;
 use Touch\Plugin\Clockwork\ClockworkProvider;
 use Touch\Plugin\Eloquent\EloquentProvider;
+use Touch\Plugin\Session\SessionProvider;
 use Touch\Plugin\Twig\EngineTemplate;
 use Touch\Plugin\Twig\TwigProvider;
 use Touch\Plugin\Whoops\WhoopsProvider;
@@ -210,6 +213,19 @@ class CompiledContainerTest extends TestCase
         } finally {
             $run->unregister();
         }
+    }
+
+    #[Test]
+    public function sessions_reach_the_routes(): void
+    {
+        $app = $this->app('production', new SessionProvider(['persistence' => ['ext' => ['non_locking' => true]]]));
+        $app->route()->get('/api', fn(ServerRequestInterface $request) => [
+            'session' => $request->getAttribute(SessionInterface::class) instanceof SessionInterface,
+        ]);
+
+        $response = $app->handle(new ServerRequest('GET', '/api'));
+
+        $this->assertSame('{"session":true}', (string) $response->getBody());
     }
 
     #[Test]
