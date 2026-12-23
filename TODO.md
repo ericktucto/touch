@@ -109,11 +109,14 @@ Cada paso es un commit con `composer check` en verde, y añade sus clases `@api`
       - Si la salida ya empezó (un `echo` o `dump()` sin `output_buffering`), o PHP no puede abrir o guardar la sesión
         (un `save_path` sin permisos), PHP solo avisa y los datos se pierden: Touch responde 500 con el motivo.
       Tests de punta a punta, porque en PHPUnit su propia salida cuenta como cabeceras enviadas.
-- [ ] 4. CSRF (decisión 5): un middleware `@api` que pide el token en POST, PUT, PATCH y DELETE (campo `_token` o
-      cabecera `X-CSRF-Token`) y responde 403, en HTML o JSON según la decisión 1. Funciones `csrf_token()` y
-      `csrf_field()` en Twig si `TwigProvider` está registrado, enganchadas desde el plugin de sesiones (como hace
-      Clockwork, decisión 3 de la Fase 2). Tests: sin token, con uno malo, en el campo y en la cabecera, GET sin token,
-      dos formularios con el mismo token y el token de antes de `regenerate()`, que ya no vale.
+- [x] 4. CSRF (decisión 5): `CsrfMiddleware` pide el token en todo método salvo GET, HEAD, OPTIONS y TRACE (cabecera
+      `X-CSRF-Token` o campo `_token`) y responde 403, en HTML o JSON según la decisión 1. `CsrfToken`, atributo de
+      cada petición, guarda uno por sesión, lo compara con `hash_equals()` y lo cambia cuando la sesión se regenera
+      (también en la página que pinta la propia petición del login). Funciones `csrf_token()` y `csrf_field()` en Twig
+      con `TwigProvider`: el plugin de sesiones las registra en `TwigProvider::EXTENSIONS` (`@internal`), que el de
+      Twig añade al crear el `Environment`, así no se construye en cada petición ni hace falta Twig instalado. Tests:
+      sin token, con uno malo, en el campo y en la cabecera, GET sin token, dos formularios con el mismo token y el
+      token de antes de `regenerate()`, que ya no vale, también con `non_locking`.
 - [ ] 5. README (páginas de error en la sección de Twig, sección "Sessions" con CSRF, tabla de plugins,
       `Response::redirect()` y el aviso de `output_buffering`), descripción de `composer.json` y lista de plugins de
       `.claude/agents/*.md`. Publicar `v1.3.0`.

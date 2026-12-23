@@ -10,13 +10,18 @@ use Mezzio\Session\Ext\PhpSessionPersistence;
 use Psr\Container\ContainerInterface;
 use Touch\Core\Contracts\AbstractServiceProvider;
 use Touch\Http\Router;
+use Touch\Plugin\Twig\TwigProvider;
+use Twig\Environment;
 
+use function DI\add;
 use function DI\autowire;
+use function DI\get;
 
 /**
  * Sessions and flash messages with mezzio-session, on PHP's native session. The routes get them as attributes of the
  * request, `Mezzio\Session\SessionInterface` and `Mezzio\Flash\FlashMessagesInterface`, and the session is only
- * opened when one of them is used.
+ * opened when one of them is used. Each request also has its CsrfToken, for CsrfMiddleware, and with TwigProvider the
+ * templates have `csrf_token()` and `csrf_field()`.
  *
  * It hooks into the router with Router::wrap() and turns `session.use_strict_mode` on.
  *
@@ -69,7 +74,13 @@ final class SessionProvider extends AbstractServiceProvider
         $this->assertValidValues($options);
         $builder->addDefinitions([
             Middleware::class => autowire()->constructorParameter('options', $options),
+            CsrfTokenHolder::class => autowire(),
         ]);
+        // Twig is optional, and CsrfExtension extends one of its classes. TwigProvider adds these extensions to the
+        // environment when it builds it, whatever the order of the providers.
+        if (class_exists(Environment::class)) {
+            $builder->addDefinitions([TwigProvider::EXTENSIONS => add([get(CsrfExtension::class)])]);
+        }
     }
 
     #[\Override]

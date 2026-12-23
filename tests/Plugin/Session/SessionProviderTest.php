@@ -11,8 +11,11 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ServerRequestInterface;
 use Touch\Application;
+use Touch\Core\Contracts\ServiceProvider;
 use Touch\Core\Kernel;
 use Touch\Plugin\Session\SessionProvider;
+use Touch\Plugin\Twig\TwigProvider;
+use Twig\Environment;
 
 class SessionProviderTest extends TestCase
 {
@@ -24,10 +27,15 @@ class SessionProviderTest extends TestCase
         }
     }
 
-    private function app(SessionProvider $provider): Application
+    private function app(ServiceProvider ...$providers): Application
     {
-        $kernel = new Kernel(__DIR__ . '/../Fixtures/production.yml');
-        $kernel->addProvider($provider);
+        return $this->appFrom('production', ...$providers);
+    }
+
+    private function appFrom(string $fixture, ServiceProvider ...$providers): Application
+    {
+        $kernel = new Kernel(__DIR__ . "/../Fixtures/{$fixture}.yml");
+        $kernel->addProvider(...$providers);
         return Application::create($kernel);
     }
 
@@ -140,5 +148,40 @@ class SessionProviderTest extends TestCase
         $this->assertSame('{"session":true,"flash":true}', (string) $response->getBody());
         $this->assertFalse($response->hasHeader('Set-Cookie'));
         $this->assertSame(PHP_SESSION_NONE, session_status());
+    }
+
+    /** @return array<string, array{bool}> */
+    public static function providerOrders(): array
+    {
+        return ['Twig first' => [true], 'sessions first' => [false]];
+    }
+
+    #[Test]
+    #[DataProvider('providerOrders')]
+    public function the_csrf_functions_of_twig_need_a_request(bool $twigFirst): void
+    {
+        $providers = [new TwigProvider(), new SessionProvider()];
+        $app = $this->app(...($twigFirst ? $providers : array_reverse($providers)));
+        $twig = $app->getContainer()->get(Environment::class);
+
+        $this->expectExceptionMessage('only exists while the application handles a request');
+
+        $twig->createTemplate('{{ csrf_token() }}')->render();
+    }
+
+    /** @return array<string, array{string}> */
+    public static function unusableViews(): array
+    {
+        return ['missing directory' => ['twig-views-missing'], 'not a string' => ['twig-views-not-string']];
+    }
+
+    #[Test]
+    #[DataProvider('unusableViews')]
+    public function twig_without_a_views_directory_does_not_stop_the_application(string $fixture): void
+    {
+        $app = $this->appFrom($fixture, new TwigProvider(), new SessionProvider());
+        $app->route()->get('/api', fn() => ['ok' => true]);
+
+        $this->assertSame(200, $app->handle(new ServerRequest('GET', '/api'))->getStatusCode());
     }
 }

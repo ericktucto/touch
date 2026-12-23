@@ -3,7 +3,8 @@
 /**
  * Front controller of the PHP built-in server that SessionServerTest starts: a real Touch application with the
  * sessions plugin. The sessions are saved in the directory of the TOUCH_SESSION_DIR environment variable, and
- * TOUCH_SESSION_OPTIONS has the options of the provider as JSON.
+ * TOUCH_SESSION_OPTIONS has the options of the provider as JSON. With TOUCH_SESSION_TWIG (`before` or `after`, the
+ * order of the two providers) it has the Twig plugin too.
  */
 
 use Mezzio\Flash\FlashMessagesInterface;
@@ -12,7 +13,11 @@ use Touch\Application;
 use Touch\Core\Kernel;
 use Touch\Http\Request;
 use Touch\Http\Response;
+use Touch\Plugin\Session\CsrfMiddleware;
+use Touch\Plugin\Session\CsrfToken;
 use Touch\Plugin\Session\SessionProvider;
+use Touch\Plugin\Twig\EngineTemplate;
+use Touch\Plugin\Twig\TwigProvider;
 
 require dirname(__DIR__, 4) . '/vendor/autoload.php';
 
@@ -24,7 +29,12 @@ ini_set('session.save_path', (string) getenv('TOUCH_SESSION_DIR'));
 
 $kernel = new Kernel(dirname(__DIR__) . '/production.yml');
 $options = json_decode((string) getenv('TOUCH_SESSION_OPTIONS') ?: '[]', true, flags: JSON_THROW_ON_ERROR);
-$kernel->addProvider(new SessionProvider($options));
+$providers = [new SessionProvider($options)];
+$twig = (string) getenv('TOUCH_SESSION_TWIG');
+if ($twig !== '') {
+    $providers = $twig === 'before' ? [new TwigProvider(), ...$providers] : [...$providers, new TwigProvider()];
+}
+$kernel->addProvider(...$providers);
 $app = Application::create($kernel);
 
 $session = fn(Request $request): SessionInterface => $request->getAttribute(SessionInterface::class);
@@ -71,6 +81,20 @@ $app->route()->get('/read-echo-write', function (Request $request) use ($session
     $session($request)->set('user', 'other');
     return [];
 });
+$token = fn(Request $request): CsrfToken => $request->getAttribute(CsrfToken::class);
+
+$app->route()->get('/form', fn(Request $request) => Response::html($token($request)->field()));
+$app->route()->get('/twig-form', fn() => $app->getContainer()->get(EngineTemplate::class)->render('csrf'));
+$app->route()->map(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], '/protected', fn() => ['ok' => true])
+    ->lazyMiddleware(CsrfMiddleware::class);
+$app->route()->post('/protected-login', function (Request $request) use ($session) {
+    $session($request)->regenerate();
+    return ['ok' => true];
+})->lazyMiddleware(CsrfMiddleware::class);
+$app->route()->post('/login-page', function (Request $request) use ($session, $token) {
+    $session($request)->regenerate();
+    return Response::html($token($request)->field());
+})->lazyMiddleware(CsrfMiddleware::class);
 $app->route()->get('/echo-only', function () {
     echo 'early';
     return [];

@@ -41,8 +41,9 @@ class SessionServerTest extends TestCase
      * @param array<string, mixed> $options
      * @param list<string> $phpOptions
      */
-    private function server(array $options = [], array $phpOptions = []): BuiltInServer
+    private function server(array $options = [], array $phpOptions = [], string $twig = ''): BuiltInServer
     {
+        putenv("TOUCH_SESSION_TWIG={$twig}");
         putenv('TOUCH_SESSION_DIR=' . ($this->sessionPath ?? $this->sessions));
         putenv('TOUCH_SESSION_OPTIONS=' . json_encode((object) $options));
         try {
@@ -50,6 +51,7 @@ class SessionServerTest extends TestCase
         } finally {
             putenv('TOUCH_SESSION_DIR');
             putenv('TOUCH_SESSION_OPTIONS');
+            putenv('TOUCH_SESSION_TWIG');
         }
     }
 

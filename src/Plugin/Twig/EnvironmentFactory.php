@@ -4,6 +4,7 @@ namespace Touch\Plugin\Twig;
 
 use Psr\Container\ContainerInterface;
 use Twig\Environment;
+use Twig\Extension\ExtensionInterface;
 use Twig\Loader\FilesystemLoader;
 
 /**
@@ -19,7 +20,16 @@ final class EnvironmentFactory
      */
     public static function create(ContainerInterface $container, array $options): Environment
     {
-        return new Environment(new FilesystemLoader(self::viewsPath($container)), $options);
+        $environment = new Environment(new FilesystemLoader(self::viewsPath($container)), $options);
+        // Here, and not in the boot() of those plugins, which would have to build the environment on every request.
+        if ($container->has(TwigProvider::EXTENSIONS)) {
+            /** @var list<ExtensionInterface> $extensions */
+            $extensions = $container->get(TwigProvider::EXTENSIONS);
+            foreach ($extensions as $extension) {
+                $environment->addExtension($extension);
+            }
+        }
+        return $environment;
     }
 
     private static function viewsPath(ContainerInterface $container): string

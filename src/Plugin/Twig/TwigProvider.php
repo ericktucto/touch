@@ -19,6 +19,14 @@ use function DI\factory;
 final class TwigProvider extends AbstractServiceProvider
 {
     /**
+     * Container entry with the Twig extensions that other plugins of Touch give to the environment, added to it with
+     * `DI\add()`. It is for those plugins only and can change.
+     *
+     * @internal
+     */
+    public const string EXTENSIONS = 'touch.twig.extensions';
+
+    /**
      * @param array<string, mixed> $options Options for Twig\Environment (cache, debug, strict_variables...).
      * @param bool $errorPages Draw the errors with `errors/<status>.twig`, `errors/error.twig` or, without them, a
      * template of Touch.

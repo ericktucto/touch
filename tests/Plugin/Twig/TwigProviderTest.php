@@ -2,12 +2,17 @@
 
 namespace Touch\Tests\Plugin\Twig;
 
+use DI\ContainerBuilder;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Touch\Core\Contracts\AbstractServiceProvider;
 use Touch\Core\Kernel;
 use Touch\Plugin\Twig\EngineTemplate;
 use Touch\Plugin\Twig\TwigProvider;
 use Twig\Environment;
+use Twig\Extension\AbstractExtension;
+use Twig\Extension\ExtensionInterface;
+use Twig\TwigFunction;
 
 class TwigProviderTest extends TestCase
 {
@@ -100,5 +105,33 @@ class TwigProviderTest extends TestCase
 
         $with = $this->buildKernel($this->fixture('production.yml'))->getContainer();
         $this->assertContains(Environment::class, $with->getKnownEntryNames());
+    }
+
+    #[Test]
+    public function the_environment_gets_the_extensions_of_the_other_plugins(): void
+    {
+        $extension = new class extends AbstractExtension {
+            #[\Override]
+            public function getFunctions(): array
+            {
+                return [new TwigFunction('from_plugin', fn(): string => 'ok')];
+            }
+        };
+        $plugin = new class ($extension) extends AbstractServiceProvider {
+            public function __construct(private readonly ExtensionInterface $extension) {}
+
+            #[\Override]
+            public function register(ContainerBuilder $builder): void
+            {
+                $builder->addDefinitions([TwigProvider::EXTENSIONS => \DI\add([$this->extension])]);
+            }
+        };
+        $kernel = new Kernel($this->fixture('production.yml'));
+        $kernel->addProvider($plugin, new TwigProvider());
+        $kernel->build();
+
+        $twig = $kernel->getContainer()->get(Environment::class);
+
+        $this->assertSame('ok', $twig->createTemplate('{{ from_plugin() }}')->render());
     }
 }

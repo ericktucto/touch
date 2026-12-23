@@ -616,6 +616,67 @@ $kernel->addProvider(new SessionProvider(['name' => 'app', 'cookie_secure' => tr
 
 If a package is missing, the provider throws `MissingPackageException` when the application boots.
 
+#### CSRF protection
+Put `CsrfMiddleware` on the routes or groups with forms. Every request that is not `GET`, `HEAD`, `OPTIONS` or `TRACE`
+then needs the token of the session, or it answers `403` (as a page or problem+json, see [Errors](#errors)):
+
+```php
+use League\Route\RouteGroup;
+use Touch\Plugin\Session\CsrfMiddleware;
+
+$app->route()->group('/account', function (RouteGroup $group) {
+    $group->get('/profile', [ProfileController::class, 'edit']);
+    $group->post('/profile', [ProfileController::class, 'update']);
+}, CsrfMiddleware::class);
+```
+
+It is not global on purpose: an API without sessions does not need it. Remember the forms outside the group, such as
+login and logout.
+
+With `TwigProvider`, the templates have `csrf_field()`, the hidden input, and `csrf_token()`, its value:
+
+```twig
+<form method="post" action="/account/profile">
+    {{ csrf_field() }}
+    <button>Save</button>
+</form>
+```
+
+Without Twig, the token is an attribute of the request:
+
+```php
+use Touch\Plugin\Session\CsrfToken;
+
+$app->route()->get('/form', fn(Request $request) => Response::html(
+    '<form method="post">' . $request->getAttribute(CsrfToken::class)->field() . '<button>Send</button></form>',
+));
+```
+
+The token is read from the `X-CSRF-Token` header, for `fetch()`, or else from the `_token` field of a form. With Twig,
+put it in the page with `csrf_token()`:
+
+```html
+<meta name="csrf-token" content="{{ csrf_token() }}">
+<script>
+    fetch('/account/profile', {
+        method: 'DELETE',
+        headers: {'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content},
+    });
+</script>
+```
+
+Without Twig, write the same `<meta>` with the value of the request's token:
+
+```php
+use Touch\Plugin\Session\CsrfToken;
+
+$token = htmlspecialchars($request->getAttribute(CsrfToken::class)->value());
+$meta = "<meta name=\"csrf-token\" content=\"{$token}\">";
+```
+
+There is one token per session, so several forms and tabs share it. It changes when the session is regenerated, on a
+login or a logout: the old one is no longer valid, and a page drawn by that same request already has the new one.
+
 ## Ecosystem
 ### Routing
 Routes map a method and a path to a handler: a closure, `[Controller::class, "method"]` or an invokable class.
@@ -959,7 +1020,7 @@ The `@api` classes, by namespace:
 | `Touch\Exceptions` | `InvalidConfigException`, `ConfigNotFoundException`, `MissingPackageException` |
 | `Touch\Plugin\Twig` | `TwigProvider`, `EngineTemplate` |
 | `Touch\Plugin\Eloquent` | `EloquentProvider` |
-| `Touch\Plugin\Session` | `SessionProvider` |
+| `Touch\Plugin\Session` | `SessionProvider`, `CsrfMiddleware`, `CsrfToken` |
 | `Touch\Plugin\Whoops` | `WhoopsProvider` |
 | `Touch\Plugin\Clockwork` | `ClockworkProvider` |
 

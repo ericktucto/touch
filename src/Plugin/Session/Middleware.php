@@ -7,6 +7,7 @@ use Mezzio\Flash\FlashMessageMiddleware;
 use Mezzio\Flash\FlashMessagesInterface;
 use Mezzio\Session\Ext\PhpSessionPersistence;
 use Mezzio\Session\Ext\PhpSessionPersistenceFactory;
+use Mezzio\Session\SessionInterface;
 use Mezzio\Session\SessionMiddleware;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -15,7 +16,7 @@ use Psr\Http\Server\RequestHandlerInterface;
 
 /**
  * Adds the session and the flash messages to each request, with Mezzio's two middleware. A request that uses the
- * session also ages the flash messages, whether it reads them or not.
+ * session also ages the flash messages, whether it reads them or not. It also gives each request its CsrfToken.
  *
  * @internal
  */
@@ -27,7 +28,7 @@ final class Middleware implements MiddlewareInterface
     /**
      * @param array<string, mixed> $options The options of SessionProvider, with its defaults.
      */
-    public function __construct(private readonly array $options) {}
+    public function __construct(private readonly array $options, private readonly CsrfTokenHolder $holder) {}
 
     #[\Override]
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
@@ -46,10 +47,11 @@ final class Middleware implements MiddlewareInterface
         );
         $flash = new FlashMessageMiddleware(LazyFlashMessages::class, attributeKey: FlashMessagesInterface::class);
 
-        // Runs inside FlashMessageMiddleware and SessionMiddleware: after the route, before the session is saved.
-        $ageFlash = new class ($persistence, $handler) implements RequestHandlerInterface {
+        // Runs inside FlashMessageMiddleware and SessionMiddleware: around the route, before the session is saved.
+        $route = new class ($persistence, $this->holder, $handler) implements RequestHandlerInterface {
             public function __construct(
                 private readonly Persistence $persistence,
+                private readonly CsrfTokenHolder $holder,
                 private readonly RequestHandlerInterface $handler,
             ) {}
 
@@ -57,7 +59,16 @@ final class Middleware implements MiddlewareInterface
             public function handle(ServerRequestInterface $request): ResponseInterface
             {
                 $messages = $request->getAttribute(FlashMessagesInterface::class);
-                $response = $this->handler->handle($request);
+                /** @var SessionInterface $session */
+                $session = $request->getAttribute(SessionInterface::class);
+                $token = new CsrfToken($session);
+                $previous = $this->holder->swap($token);
+                try {
+                    $response = $this->handler->handle($request->withAttribute(CsrfToken::class, $token));
+                } finally {
+                    $this->holder->swap($previous);
+                }
+                $token->forgetIfRegenerated();
                 if ($this->persistence->isUsed() && $messages instanceof LazyFlashMessages) {
                     $messages->load();
                 }
@@ -65,7 +76,7 @@ final class Middleware implements MiddlewareInterface
             }
         };
 
-        $withFlash = new class ($flash, $ageFlash) implements RequestHandlerInterface {
+        $withFlash = new class ($flash, $route) implements RequestHandlerInterface {
             public function __construct(
                 private readonly MiddlewareInterface $flash,
                 private readonly RequestHandlerInterface $handler,
