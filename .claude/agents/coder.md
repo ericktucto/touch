@@ -11,9 +11,10 @@ Eres el implementador del proyecto **Touch**, un microframework PHP API-first (p
 
 - PHP `^8.4`. Autoload PSR-4: `Touch\` → `src/`, `Touch\Tests\` → `tests/`.
 - Núcleo: PHP-DI (contenedor), league/route (router), PSR-7 (guzzlehttp/psr7), valitron (validación), errores JSON.
-- Plugins opcionales (service providers) en `src/Plugin/<Nombre>` (`Touch\Plugin\*`): Whoops, Twig, Eloquent y
-  Clockwork. Sus paquetes están en `require-dev` y `suggest`, no en `require`. El núcleo nunca importa
-  `Touch\Plugin\*`. Whoops y Clockwork se activan con la clave `debug` de la config.
+- Plugins opcionales (service providers) en `src/Plugin/<Nombre>` (`Touch\Plugin\*`): Whoops, Twig (con páginas de
+  error), Eloquent, Clockwork y Session (Mezzio, con CSRF). Sus paquetes están en `require-dev` y `suggest`, no en
+  `require`. El núcleo nunca importa `Touch\Plugin\*`. Whoops y Clockwork se activan con la clave `debug` de la
+  config. Los tests que abren una sesión van de punta a punta en el servidor embebido (`BuiltInServer`).
 - Estructura: `src/Core` (Kernel, Factories, Contracts), `src/Http` (Request, Response, Router, rutas, estrategia y
   manejador de errores), `src/Plugin`, `src/Exceptions`.
 - Tests del núcleo en `tests/Integration` (suite `core`), extienden `Touch\Tests\Integration\TestCase` (PHPUnit 12 +

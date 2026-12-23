@@ -1,6 +1,6 @@
 {
   "name": "ericktucto/touch",
-  "description": "API-first PHP microframework with optional plugins for Twig, Eloquent, Whoops and Clockwork",
+  "description": "API-first PHP microframework with optional plugins for Twig, sessions, Eloquent, Whoops and Clockwork",
   "type": "library",
   "keywords": [
     "microframework",

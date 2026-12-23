@@ -1,6 +1,6 @@
 # Touch
 API-first PHP microframework. The core gives you a container, the configuration, a router and JSON errors; HTML
-templates, a database ORM and debugging tools are optional [plugins](#plugins).
+templates and error pages, sessions, a database ORM and debugging tools are optional [plugins](#plugins).
 
 ## Table of contents
 
@@ -270,7 +270,7 @@ $app = Application::create($kernel);
   - PHP-DI writes `CompiledContainer.php` on the first request and never regenerates it, so delete the directory on
     every deploy.
   - The file keeps the definitions: the project path and the options you give to the providers (`TwigProvider`,
-    `ClockworkProvider`), among others. `config.yml` is still read on every request, so changing it does not need
+    `ClockworkProvider`, `SessionProvider`), among others. `config.yml` is still read on every request, so changing it does not need
     a new file.
   - Definitions have to be compilable. The values in them, such as the options of a provider, can hold scalars and
     arrays: an object nested in them, or a closure that uses `$this` or `use`, makes `Application::create()` throw.
