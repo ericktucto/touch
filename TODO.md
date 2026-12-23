@@ -47,6 +47,18 @@ Sin fase asignada.
       - Cuando publiquen el arreglo de #368: quitar `prepareRoutes()` de `Touch\Http\Router` y subir la versión mínima
         de `league/route`. La respuesta a `OPTIONS` de Touch se queda como está.
 
+- [ ] Subir el mínimo de `twig/twig` a `^3.32.1` en `require-dev`, `suggest` y `conflict` (`<3.32.1 || >=4.0`):
+      `composer audit` marca 4 vulnerabilidades en las anteriores (publicadas el 2026-12-21; dos sobre el
+      `autoescape` de `embed` y de las macros, dos sobre el sandbox). Hoy Touch acepta cualquier `^3.0`.
+
+- [ ] `csrf_field()` y `csrf_token()` en una plantilla de error lanzan `LogicException` si el error ocurre fuera del
+      middleware de sesiones (un wrapper exterior al de sesiones que lanza, o `Router::dispatch()`): `CsrfTokenHolder`
+      está vacío. Solo afecta a quien use CSRF en las páginas de error. Decidir si devuelven `''` o se documenta.
+
+- [ ] Test en la CI del plugin de sesiones sin Twig instalado: `SessionProvider::register()` solo añade `CsrfExtension`
+      a `TwigProvider::EXTENSIONS` si existe `Twig\Environment`, y esa rama no la cubre ningún test (en la suite Twig
+      siempre está). Un job o un paso que quite `twig/twig` y pase `tests/Plugin/Session`.
+
 ## Hecho
 
 ### Fase 1 · `v1.0.3-alpha`: núcleo estable
