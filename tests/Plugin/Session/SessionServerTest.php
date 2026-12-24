@@ -3,6 +3,7 @@
 namespace Touch\Tests\Plugin\Session;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Touch\Tests\Integration\BuiltInServer;
@@ -41,9 +42,14 @@ class SessionServerTest extends TestCase
      * @param array<string, mixed> $options
      * @param list<string> $phpOptions
      */
-    private function server(array $options = [], array $phpOptions = [], string $twig = ''): BuiltInServer
-    {
+    private function server(
+        array $options = [],
+        array $phpOptions = [],
+        string $twig = '',
+        bool $errorPages = false,
+    ): BuiltInServer {
         putenv("TOUCH_SESSION_TWIG={$twig}");
+        putenv('TOUCH_SESSION_ERROR_PAGES=' . ($errorPages ? '1' : ''));
         putenv('TOUCH_SESSION_DIR=' . ($this->sessionPath ?? $this->sessions));
         putenv('TOUCH_SESSION_OPTIONS=' . json_encode((object) $options));
         try {
@@ -52,6 +58,7 @@ class SessionServerTest extends TestCase
             putenv('TOUCH_SESSION_DIR');
             putenv('TOUCH_SESSION_OPTIONS');
             putenv('TOUCH_SESSION_TWIG');
+            putenv('TOUCH_SESSION_ERROR_PAGES');
         }
     }
 
@@ -377,6 +384,23 @@ class SessionServerTest extends TestCase
         $this->assertSame(500, $response->status);
         $this->assertFalse($response->hasHeader('Set-Cookie'));
         $this->assertStringContainsString("The session could not be {$action}: session_start()", $server->log());
+    }
+
+    #[Test]
+    #[Group('twig')]
+    public function an_error_page_drawn_after_the_session_is_closed_has_an_empty_token(): void
+    {
+        $this->sessionPath = "{$this->sessions}/missing";
+        $server = $this->server(twig: 'after', errorPages: true);
+
+        $response = $server->request('GET', '/visits', ['Accept: text/html']);
+
+        $this->assertSame(500, $response->status);
+        $this->assertStringStartsWith('text/html', $response->header('Content-Type'), $response->body);
+        $this->assertStringContainsString('<meta name="csrf-token" content="">', $response->body);
+        $this->assertStringContainsString('<form method="post" action="/logout"><button>', $response->body);
+        $this->assertStringContainsString('The session could not be saved', $server->log());
+        $this->assertStringNotContainsString('HTML error page failed', $server->log());
     }
 
     #[Test]

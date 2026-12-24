@@ -160,15 +160,16 @@ class SessionProviderTest extends TestCase
     #[Test]
     #[DataProvider('providerOrders')]
     #[Group('twig')]
-    public function the_csrf_functions_of_twig_need_a_request(bool $twigFirst): void
+    public function the_csrf_functions_of_twig_are_empty_outside_a_request(bool $twigFirst): void
     {
         $providers = [new TwigProvider(), new SessionProvider()];
         $app = $this->app(...($twigFirst ? $providers : array_reverse($providers)));
         $twig = $app->getContainer()->get(Environment::class);
 
-        $this->expectExceptionMessage('only exists while the application handles a request');
+        $page = $twig->createTemplate('[{{ csrf_token() }}][{{ csrf_field() }}]')->render();
 
-        $twig->createTemplate('{{ csrf_token() }}')->render();
+        $this->assertSame('[][]', $page);
+        $this->assertSame(PHP_SESSION_NONE, session_status());
     }
 
     /** @return array<string, array{string}> */

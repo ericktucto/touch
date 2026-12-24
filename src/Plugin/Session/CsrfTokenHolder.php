@@ -2,8 +2,6 @@
 
 namespace Touch\Plugin\Session;
 
-use LogicException;
-
 /**
  * The CSRF token of the request being handled, for what lives as long as the application, such as the Twig functions.
  *
@@ -22,13 +20,9 @@ final class CsrfTokenHolder
         return $previous;
     }
 
-    /**
-     * @throws LogicException outside a request
-     */
-    public function token(): CsrfToken
+    /** The token of the request being handled, or null outside one. */
+    public function token(): ?CsrfToken
     {
-        return $this->token ?? throw new LogicException(
-            'The CSRF token only exists while the application handles a request',
-        );
+        return $this->token;
     }
 }

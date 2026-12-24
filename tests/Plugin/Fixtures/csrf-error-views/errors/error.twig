@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <title>{{ title }}</title>
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+</head>
+<body>
+    <h1>{{ status }} {{ title }}</h1>
+    <form method="post" action="/logout">{{ csrf_field() }}<button>Log out</button></form>
+</body>
+</html>

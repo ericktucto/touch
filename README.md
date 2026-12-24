@@ -679,6 +679,11 @@ $meta = "<meta name=\"csrf-token\" content=\"{$token}\">";
 There is one token per session, so several forms and tabs share it. It changes when the session is regenerated, on a
 login or a logout: the old one is no longer valid, and a page drawn by that same request already has the new one.
 
+`csrf_token()` and `csrf_field()` use the session like any other code, so a layout that has them starts a session on
+every page it draws, a `404` included. Where there is no token of a request, as on the error page of a session that
+could not be saved, they give an empty string, so the page is still drawn. If PHP cannot open the session, nothing
+that uses it can be drawn: an error page with them falls back to problem+json, and the error is logged.
+
 ## Ecosystem
 ### Routing
 Routes map a method and a path to a handler: a closure, `[Controller::class, "method"]` or an invokable class.

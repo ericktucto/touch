@@ -4,7 +4,8 @@
  * Front controller of the PHP built-in server that SessionServerTest starts: a real Touch application with the
  * sessions plugin. The sessions are saved in the directory of the TOUCH_SESSION_DIR environment variable, and
  * TOUCH_SESSION_OPTIONS has the options of the provider as JSON. With TOUCH_SESSION_TWIG (`before` or `after`, the
- * order of the two providers) it has the Twig plugin too.
+ * order of the two providers) it has the Twig plugin too, and with TOUCH_SESSION_ERROR_PAGES as well Twig draws the
+ * errors with the page of csrf-error-views, which uses the CSRF functions.
  */
 
 use Mezzio\Flash\FlashMessagesInterface;
@@ -27,12 +28,14 @@ if (isset($_SERVER['HTTP_X_TEST_HTTPS'])) {
 }
 ini_set('session.save_path', (string) getenv('TOUCH_SESSION_DIR'));
 
-$kernel = new Kernel(dirname(__DIR__) . '/production.yml');
+$errorPages = (string) getenv('TOUCH_SESSION_ERROR_PAGES') !== '';
+$kernel = new Kernel(dirname(__DIR__) . ($errorPages ? '/csrf-error-pages.yml' : '/production.yml'));
 $options = json_decode((string) getenv('TOUCH_SESSION_OPTIONS') ?: '[]', true, flags: JSON_THROW_ON_ERROR);
 $providers = [new SessionProvider($options)];
 $twig = (string) getenv('TOUCH_SESSION_TWIG');
 if ($twig !== '') {
-    $providers = $twig === 'before' ? [new TwigProvider(), ...$providers] : [...$providers, new TwigProvider()];
+    $twigProvider = new TwigProvider(errorPages: $errorPages);
+    $providers = $twig === 'before' ? [$twigProvider, ...$providers] : [...$providers, $twigProvider];
 }
 $kernel->addProvider(...$providers);
 $app = Application::create($kernel);
