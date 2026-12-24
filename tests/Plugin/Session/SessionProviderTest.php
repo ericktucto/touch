@@ -172,6 +172,22 @@ class SessionProviderTest extends TestCase
         $this->assertSame(PHP_SESSION_NONE, session_status());
     }
 
+    #[Test]
+    #[DataProvider('providerOrders')]
+    #[Group('twig')]
+    public function the_form_functions_of_twig_are_empty_outside_a_request(bool $twigFirst): void
+    {
+        $providers = [new TwigProvider(), new SessionProvider()];
+        $app = $this->app(...($twigFirst ? $providers : array_reverse($providers)));
+        $twig = $app->getContainer()->get(Environment::class);
+
+        $page = $twig->createTemplate("{{ old('name', 'd') }}|{{ errors()|length }}|{{ errors('name')|length }}")
+            ->render();
+
+        $this->assertSame('d|0|0', $page);
+        $this->assertSame(PHP_SESSION_NONE, session_status());
+    }
+
     /** @return array<string, array{string}> */
     public static function unusableViews(): array
     {

@@ -2,6 +2,7 @@
 
 namespace Touch\Tests\Plugin\Session;
 
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -104,6 +105,41 @@ class FormServerTest extends TestCase
         $form = self::$server->request('GET', '/register', [$cookie])->json();
         $this->assertSame([], $form['errors']);
         $this->assertSame([], $form['flashes']);
+    }
+
+    #[Test]
+    #[Group('twig')]
+    public function a_twig_page_shows_the_errors_and_the_values_escaped(): void
+    {
+        putenv('TOUCH_SESSION_DIR=' . self::$sessions);
+        putenv('TOUCH_SESSION_TWIG=before');
+        try {
+            $server = BuiltInServer::start(self::FIXTURE);
+        } finally {
+            putenv('TOUCH_SESSION_DIR');
+            putenv('TOUCH_SESSION_TWIG');
+        }
+        try {
+            $post = $server->request(
+                'POST',
+                '/twig-register',
+                ['Accept: text/html', 'Content-Type: application/x-www-form-urlencoded'],
+                http_build_query(['name' => '<b>Ana</b>', 'email' => 'bad', 'password' => 'secret']),
+            );
+            $this->assertSame(303, $post->status);
+            $this->assertSame('/twig-register', $post->header('Location'));
+
+            $page = $server->request('GET', '/twig-register', [$this->cookie($post)]);
+
+            $this->assertSame(200, $page->status);
+            $this->assertStringContainsString('<p class="error">Email is not a valid email address</p>', $page->body);
+            $this->assertStringContainsString('value="&lt;b&gt;Ana&lt;/b&gt;"', $page->body);
+            $this->assertStringContainsString('value="bad"', $page->body);
+            $this->assertStringNotContainsString('<b>Ana</b>', $page->body);
+            $this->assertStringNotContainsString('secret', $page->body);
+        } finally {
+            $server->stop();
+        }
     }
 
     #[Test]

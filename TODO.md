@@ -86,9 +86,12 @@ ruta con nombre, el mensaje opcional de `ValidationException` (`detail`) y los f
       convierte en `_` los puntos de los nombres), una petición intermedia que use la sesión consume el formulario, el
       body entero va a la sesión sin límite de tamaño, `pin` o `cvv` van en `$except` y con `$to` no se conserva la
       query del POST.
-- [ ] 2. Funciones `old()` y `errors()` de Twig con `TwigProvider::EXTENSIONS`, como `csrf_field()`, y vacías sin una
-      petición (como las de CSRF en `v1.3.2`). Tests: en una plantilla, contenedor compilado y el job "Sessions without
-      Twig".
+- [x] 2. Funciones `old()` y `errors()` de Twig, en la misma extensión que las de CSRF (`FormExtension`, antes
+      `CsrfExtension`) y con el mismo holder (`RequestHolder`, antes `CsrfTokenHolder`, que guarda el token y el
+      `PreviousForm` de la petición). Sin una petición, `old()` da su default y `errors()` da `[]`. No son `is_safe`:
+      Twig escapa lo que mandó el usuario. Tests: fuera de una petición en los dos órdenes de providers, de punta a
+      punta con una plantilla (un nombre `<b>Ana</b>` sale escapado y la contraseña no aparece), contenedor compilado
+      y el job "Sessions without Twig".
 - [ ] 3. README (subsección "Forms" en "Sessions", después de "CSRF protection", y la tabla `@api`), lista de plugins
       de `.claude/agents/*.md` si hace falta. Publicar `v1.4.0`.
 

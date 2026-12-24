@@ -241,13 +241,15 @@ class CompiledContainerTest extends TestCase
     }
 
     #[Test]
-    public function sessions_add_the_csrf_functions_to_twig(): void
+    public function sessions_add_the_form_functions_to_twig(): void
     {
         $twig = $this->app('production', new TwigProvider(), new SessionProvider())
             ->getContainer()->get(Environment::class);
 
         $this->assertNotNull($twig->getFunction('csrf_field'));
         $this->assertNotNull($twig->getFunction('csrf_token'));
+        $this->assertNotNull($twig->getFunction('old'));
+        $this->assertNotNull($twig->getFunction('errors'));
     }
 
     #[Test]

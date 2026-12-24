@@ -21,7 +21,7 @@ use function DI\get;
  * Sessions and flash messages with mezzio-session, on PHP's native session. The routes get them as attributes of the
  * request, `Mezzio\Session\SessionInterface` and `Mezzio\Flash\FlashMessagesInterface`, and the session is only
  * opened when one of them is used. Each request also has its CsrfToken, for CsrfMiddleware, and its PreviousForm, for
- * FormMiddleware, and with TwigProvider the templates have `csrf_token()` and `csrf_field()`.
+ * FormMiddleware, and with TwigProvider the templates have `csrf_token()`, `csrf_field()`, `old()` and `errors()`.
  *
  * It hooks into the router with Router::wrap() and turns `session.use_strict_mode` on.
  *
@@ -74,12 +74,12 @@ final class SessionProvider extends AbstractServiceProvider
         $this->assertValidValues($options);
         $builder->addDefinitions([
             Middleware::class => autowire()->constructorParameter('options', $options),
-            CsrfTokenHolder::class => autowire(),
+            RequestHolder::class => autowire(),
         ]);
-        // Twig is optional, and CsrfExtension extends one of its classes. TwigProvider adds these extensions to the
+        // Twig is optional, and FormExtension extends one of its classes. TwigProvider adds these extensions to the
         // environment when it builds it, whatever the order of the providers.
         if (class_exists(Environment::class)) {
-            $builder->addDefinitions([TwigProvider::EXTENSIONS => add([get(CsrfExtension::class)])]);
+            $builder->addDefinitions([TwigProvider::EXTENSIONS => add([get(FormExtension::class)])]);
         }
     }
 

@@ -117,6 +117,11 @@ $app->route()->post('/register', function (Request $request) use ($flash) {
     $request->validate(['email' => ['required', 'email'], 'password' => ['required']]);
     return Response::redirect('/welcome', 303);
 })->lazyMiddleware(FormMiddleware::class);
+$app->route()->get('/twig-register', fn() => $app->getContainer()->get(EngineTemplate::class)->render('register'));
+$app->route()->post('/twig-register', function (Request $request) {
+    $request->validate(['email' => ['required', 'email']]);
+    return Response::redirect('/welcome', 303);
+})->lazyMiddleware(FormMiddleware::class);
 $app->route()->post('/quiet', fn() => ['status' => session_status()])->lazyMiddleware(FormMiddleware::class);
 $app->route()->get('/echo-only', function () {
     echo 'early';

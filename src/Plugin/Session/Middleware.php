@@ -31,7 +31,7 @@ final class Middleware implements MiddlewareInterface
     /**
      * @param array<string, mixed> $options The options of SessionProvider, with its defaults.
      */
-    public function __construct(private readonly array $options, private readonly CsrfTokenHolder $holder) {}
+    public function __construct(private readonly array $options, private readonly RequestHolder $holder) {}
 
     #[\Override]
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
@@ -59,7 +59,7 @@ final class Middleware implements MiddlewareInterface
         ) implements RequestHandlerInterface {
             public function __construct(
                 private readonly Persistence $persistence,
-                private readonly CsrfTokenHolder $holder,
+                private readonly RequestHolder $holder,
                 private readonly RequestHandlerInterface $handler,
                 private readonly string $formSessionKey,
             ) {}
@@ -71,20 +71,21 @@ final class Middleware implements MiddlewareInterface
                 /** @var SessionInterface $session */
                 $session = $request->getAttribute(SessionInterface::class);
                 $token = new CsrfToken($session);
-                $form = LazyFlashMessages::createFromSession($session, $this->formSessionKey);
-                $previous = $this->holder->swap($token);
+                $flashOfForm = LazyFlashMessages::createFromSession($session, $this->formSessionKey);
+                $form = new PreviousForm($flashOfForm);
+                $previous = $this->holder->swap($token, $form);
                 try {
                     $response = $this->handler->handle(
                         $request
                             ->withAttribute(CsrfToken::class, $token)
-                            ->withAttribute(PreviousForm::class, new PreviousForm($form)),
+                            ->withAttribute(PreviousForm::class, $form),
                     );
                 } finally {
-                    $this->holder->swap($previous);
+                    $this->holder->swap(...$previous);
                 }
                 $token->forgetIfRegenerated();
                 if ($this->persistence->isUsed()) {
-                    foreach ([$messages, $form] as $flash) {
+                    foreach ([$messages, $flashOfForm] as $flash) {
                         if ($flash instanceof LazyFlashMessages) {
                             $flash->load();
                         }

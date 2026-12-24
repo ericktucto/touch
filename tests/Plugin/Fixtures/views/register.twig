@@ -1,0 +1,8 @@
+<form method="post">
+{% for message in errors('email') %}
+    <p class="error">{{ message }}</p>
+{% endfor %}
+    <input name="name" value="{{ old('name') }}">
+    <input name="email" value="{{ old('email') }}">
+    <input type="password" name="password" value="{{ old('password') }}">
+</form>
