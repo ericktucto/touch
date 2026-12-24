@@ -20,80 +20,16 @@ Sirve a tres propósitos a la vez, y cada decisión debe respetar los tres:
 | Fase 3 · `v1.0.5-alpha` | Features para APIs reales: validación, errores, 405, bodies de formulario | Publicado |
 | Primera estable · `v1.1.0` | API pública congelada y documentada, tras las fases 2 y 3 | Publicado |
 | Fase 4 · `v1.3.0` | Aplicaciones con páginas HTML: errores en HTML, sesiones y CSRF | Publicado |
-| Fase 5 · `v1.4.0` | Formularios HTML: volver al formulario con los errores y los valores enviados | Siguiente |
+| Fase 5 · `v1.4.0` | Formularios HTML: volver al formulario con los errores y los valores enviados | Publicado |
 
 ## Ahora
 
 Primera estable publicada como `v1.1.0`; después, `v1.1.1` (contenedor compilado de PHP-DI), `v1.2.0` (psalm a
 nivel 3, `with*()` de `Request` que devuelven `Request` y la clave `definitions` con el contenedor compilado) y la
-Fase 4 como `v1.3.0` (errores en HTML, sesiones y CSRF), `v1.3.1` (Twig 3.32.1 como mínimo) y `v1.3.2` (funciones
-CSRF de Twig sin token).
+Fase 4 como `v1.3.0` (errores en HTML, sesiones y CSRF), `v1.3.1` (Twig 3.32.1 como mínimo), `v1.3.2` (funciones
+CSRF de Twig sin token) y la Fase 5 como `v1.4.0` (volver al formulario con los errores).
 Desde `v1.1.0` Touch sigue SemVer (sección "Public API and versioning" del README): un cambio que rompa la API
-pública espera a una 2.0. Siguiente: la Fase 5, planificada abajo; el resto está en "Más adelante".
-
-## Fase 5 · `v1.4.0`: formularios HTML
-
-**Objetivo:** que un formulario HTML con datos que no valen vuelva a mostrarse con los errores de cada campo y lo que
-el usuario escribió, sin código de pegamento en cada controlador.
-
-**Terminado cuando:** en una ruta que lo pida, un POST del navegador que no pasa `$request->validate()` redirija con
-`303` al formulario y este muestre los errores y los valores enviados (salvo las contraseñas), que desaparecen en la
-petición siguiente; un `fetch()` que pide JSON a esa misma ruta, y cualquier ruta que no lo pida, sigan recibiendo el
-`422` en problem+json como en `v1.3.2`; y `composer check` siga en verde, con tests de punta a punta en el servidor
-embebido de PHP.
-
-#### Decisiones
-
-1. **Es parte de lo HTML de Touch, no del núcleo.** Touch es API-first: el núcleo no cambia y el `422` en
-   problem+json sigue siendo la respuesta a un `ValidationException`. La redirección vive en el plugin de sesiones,
-   porque guarda los errores y los valores en el flash (decisión 3 de la Fase 4); sin `SessionProvider`, el
-   middleware lanza `LogicException`, como `CsrfMiddleware`.
-2. **Solo donde se pida.** Un middleware `@api` que se pone en las rutas o grupos con formularios, como
-   `CsrfMiddleware` (decisión 5 de la Fase 4); no es global. Solo actúa cuando el cliente prefiere HTML, con la misma
-   regla de `Accept` de la decisión 1 de la Fase 4, y en métodos que no son seguros: un `fetch()` que pide JSON recibe
-   su `422`, y un GET que no valida (un buscador) también, porque redirigirlo a sí mismo sería un bucle.
-3. **Vuelve a la misma URL del POST, con GET.** Es predecible y no puede llevar a otro sitio, como sí podría la
-   cabecera `Referer`, que además puede faltar. La redirección es solo al path y la query, sin host. Para un
-   formulario que se muestra en otra URL (`GET /users/create` y `POST /users`), el middleware acepta un path propio,
-   que tiene que ser local (empieza por `/` y no por `//`); si no, `InvalidArgumentException` al crearlo.
-4. **Guarda todo lo enviado salvo lo sensible.** Quedan fuera `_token` y los campos cuyo nombre contiene `password`,
-   en cualquier nivel (`password`, `password_confirmation`, `user[current_password]`): una contraseña no debe quedar
-   en la sesión ni volver a pintarse. Se pueden añadir otros nombres. Los archivos no se guardan (no están en el
-   body).
-5. **Se leen como el token CSRF.** Un objeto `@api` como atributo de cada petición, con `old()` (con valor por
-   defecto y notación `a.b` para los campos anidados) y `errors()` (de un campo, o todos), y las funciones de Twig
-   `old()` y `errors()` con `TwigProvider`, registradas igual que `csrf_field()` (`TwigProvider::EXTENSIONS`). Lee el
-   flash solo cuando se usa, así que una página que no los pide no abre la sesión. Lo que devuelve `old()` es lo que
-   mandó el usuario: Twig lo escapa, y el README avisa de escaparlo sin Twig.
-
-Nombres provisionales: `FormMiddleware` y `PreviousForm`.
-
-Fuera de la fase: volver a la página anterior (`Referer` o la URL anterior guardada en la sesión), redirigir a una
-ruta con nombre, el mensaje opcional de `ValidationException` (`detail`) y los formularios de varios pasos.
-
-#### Pasos
-
-- [x] 1. `FormMiddleware` y `PreviousForm` en el plugin de sesiones (decisiones 1 a 5). Con un `ValidationException`,
-      un cliente que prefiere HTML y un método que no es seguro, guarda los errores y los valores (sin `_token`, sin lo
-      que contiene `password` y sin `$except`, en cualquier nivel) y responde `303` a la misma path+query o a `$to`; si
-      no, la excepción sigue y responde `422`. El destino nunca lleva host: el path de la petición se normaliza a una
-      sola `/` (`//evil.com/x` → `/evil.com/x`) y `$to` tiene que ser local. El formulario va en su propio contenedor
-      de flash (clave de sesión `_touch_form`), así que no sale en el `getFlashes()` de la aplicación, y caduca con él.
-      `remember()` sustituye el UTF-8 inválido: la sesión de Mezzio pasa lo que guarda por JSON, y un byte inválido
-      habría borrado el contenedor entero. Tests en proceso y de punta a punta (POST → 303 → GET con errores y
-      valores → GET siguiente sin ellos; `fetch()` con JSON → 422; una ruta que no falla no abre la sesión), contenedor
-      compilado y sin Twig. Para el README del paso 3: `old('address.city')` es el campo `name="address[city]"` (PHP
-      convierte en `_` los puntos de los nombres), una petición intermedia que use la sesión consume el formulario, el
-      body entero va a la sesión sin límite de tamaño, `pin` o `cvv` van en `$except` y con `$to` no se conserva la
-      query del POST.
-- [x] 2. Funciones `old()` y `errors()` de Twig, en la misma extensión que las de CSRF (`FormExtension`, antes
-      `CsrfExtension`) y con el mismo holder (`RequestHolder`, antes `CsrfTokenHolder`, que guarda el token y el
-      `PreviousForm` de la petición). Sin una petición, `old()` da su default y `errors()` da `[]`. No son `is_safe`:
-      Twig escapa lo que mandó el usuario. Tests: fuera de una petición en los dos órdenes de providers, de punta a
-      punta con una plantilla (un nombre `<b>Ana</b>` sale escapado y la contraseña no aparece), contenedor compilado
-      y el job "Sessions without Twig".
-- [ ] 3. README (subsección "Forms" en "Sessions", después de "CSRF protection", y la tabla `@api`), lista de plugins
-      de `.claude/agents/*.md` si hace falta. Publicar `v1.4.0`.
+pública espera a una 2.0. Lo pendiente está en "Más adelante".
 
 ## Más adelante
 
@@ -476,3 +412,70 @@ Publicada en Packagist como `v1.3.1`.
       layout con ellas abre una sesión en cada página, también en un `404`.
 
 Publicada en Packagist como `v1.3.2`.
+
+### Fase 5 · `v1.4.0`: formularios HTML
+
+**Objetivo:** que un formulario HTML con datos que no valen vuelva a mostrarse con los errores de cada campo y lo que
+el usuario escribió, sin código de pegamento en cada controlador.
+
+**Terminado cuando:** en una ruta que lo pida, un POST del navegador que no pasa `$request->validate()` redirija con
+`303` al formulario y este muestre los errores y los valores enviados (salvo las contraseñas), que desaparecen en la
+petición siguiente; un `fetch()` que pide JSON a esa misma ruta, y cualquier ruta que no lo pida, sigan recibiendo el
+`422` en problem+json como en `v1.3.2`; y `composer check` siga en verde, con tests de punta a punta en el servidor
+embebido de PHP.
+
+#### Decisiones
+
+1. **Es parte de lo HTML de Touch, no del núcleo.** Touch es API-first: el núcleo no cambia y el `422` en
+   problem+json sigue siendo la respuesta a un `ValidationException`. La redirección vive en el plugin de sesiones,
+   porque guarda los errores y los valores en el flash (decisión 3 de la Fase 4); sin `SessionProvider`, el
+   middleware lanza `LogicException`, como `CsrfMiddleware`.
+2. **Solo donde se pida.** Un middleware `@api` que se pone en las rutas o grupos con formularios, como
+   `CsrfMiddleware` (decisión 5 de la Fase 4); no es global. Solo actúa cuando el cliente prefiere HTML, con la misma
+   regla de `Accept` de la decisión 1 de la Fase 4, y en métodos que no son seguros: un `fetch()` que pide JSON recibe
+   su `422`, y un GET que no valida (un buscador) también, porque redirigirlo a sí mismo sería un bucle.
+3. **Vuelve a la misma URL del POST, con GET.** Es predecible y no puede llevar a otro sitio, como sí podría la
+   cabecera `Referer`, que además puede faltar. La redirección es solo al path y la query, sin host. Para un
+   formulario que se muestra en otra URL (`GET /users/create` y `POST /users`), el middleware acepta un path propio,
+   que tiene que ser local (empieza por `/` y no por `//`); si no, `InvalidArgumentException` al crearlo.
+4. **Guarda todo lo enviado salvo lo sensible.** Quedan fuera `_token` y los campos cuyo nombre contiene `password`,
+   en cualquier nivel (`password`, `password_confirmation`, `user[current_password]`): una contraseña no debe quedar
+   en la sesión ni volver a pintarse. Se pueden añadir otros nombres. Los archivos no se guardan (no están en el
+   body).
+5. **Se leen como el token CSRF.** Un objeto `@api` como atributo de cada petición, con `old()` (con valor por
+   defecto y notación `a.b` para los campos anidados) y `errors()` (de un campo, o todos), y las funciones de Twig
+   `old()` y `errors()` con `TwigProvider`, registradas igual que `csrf_field()` (`TwigProvider::EXTENSIONS`). Lee el
+   flash solo cuando se usa, así que una página que no los pide no abre la sesión. Lo que devuelve `old()` es lo que
+   mandó el usuario: Twig lo escapa, y el README avisa de escaparlo sin Twig.
+
+Nombres provisionales: `FormMiddleware` y `PreviousForm`.
+
+Fuera de la fase: volver a la página anterior (`Referer` o la URL anterior guardada en la sesión), redirigir a una
+ruta con nombre, el mensaje opcional de `ValidationException` (`detail`) y los formularios de varios pasos.
+
+#### Pasos
+
+- [x] 1. `FormMiddleware` y `PreviousForm` en el plugin de sesiones (decisiones 1 a 5). Con un `ValidationException`,
+      un cliente que prefiere HTML y un método que no es seguro, guarda los errores y los valores (sin `_token`, sin lo
+      que contiene `password` y sin `$except`, en cualquier nivel) y responde `303` a la misma path+query o a `$to`; si
+      no, la excepción sigue y responde `422`. El destino nunca lleva host: el path de la petición se normaliza a una
+      sola `/` (`//evil.com/x` → `/evil.com/x`) y `$to` tiene que ser local. El formulario va en su propio contenedor
+      de flash (clave de sesión `_touch_form`), así que no sale en el `getFlashes()` de la aplicación, y caduca con él.
+      `remember()` sustituye el UTF-8 inválido: la sesión de Mezzio pasa lo que guarda por JSON, y un byte inválido
+      habría borrado el contenedor entero. Tests en proceso y de punta a punta (POST → 303 → GET con errores y
+      valores → GET siguiente sin ellos; `fetch()` con JSON → 422; una ruta que no falla no abre la sesión), contenedor
+      compilado y sin Twig. Para el README del paso 3: `old('address.city')` es el campo `name="address[city]"` (PHP
+      convierte en `_` los puntos de los nombres), una petición intermedia que use la sesión consume el formulario, el
+      body entero va a la sesión sin límite de tamaño, `pin` o `cvv` van en `$except` y con `$to` no se conserva la
+      query del POST.
+- [x] 2. Funciones `old()` y `errors()` de Twig, en la misma extensión que las de CSRF (`FormExtension`, antes
+      `CsrfExtension`) y con el mismo holder (`RequestHolder`, antes `CsrfTokenHolder`, que guarda el token y el
+      `PreviousForm` de la petición). Sin una petición, `old()` da su default y `errors()` da `[]`. No son `is_safe`:
+      Twig escapa lo que mandó el usuario. Tests: fuera de una petición en los dos órdenes de providers, de punta a
+      punta con una plantilla (un nombre `<b>Ana</b>` sale escapado y la contraseña no aparece), contenedor compilado
+      y el job "Sessions without Twig".
+- [x] 3. README (subsección "Forms" en "Sessions", después de "CSRF protection", con las notas del paso 1, y la
+      tabla `@api`) y `.claude/agents/*.md` (formularios en el plugin de sesiones y en lo que revisa el reviewer).
+      Publicar `v1.4.0`.
+
+Publicada en Packagist como `v1.4.0`.

@@ -18,7 +18,7 @@ núcleo nunca los importa. Tests del núcleo en `tests/Integration` y de plugins
 ## Qué revisar (en este orden)
 
 1. **Correctitud**: bugs, casos borde, null/tipos, errores no manejados, lógica PSR-7 (inmutabilidad de request/response), rutas y middleware.
-2. **Seguridad**: entrada sin validar, inyección SQL fuera de Eloquent/bindings, salida Twig sin escapar, Whoops, Clockwork o el detalle de las excepciones expuestos sin `debug: true`, sesiones (flags de la cookie, fijación, CSRF, caché de páginas con sesión), secretos en código.
+2. **Seguridad**: entrada sin validar, inyección SQL fuera de Eloquent/bindings, salida Twig sin escapar, Whoops, Clockwork o el detalle de las excepciones expuestos sin `debug: true`, sesiones (flags de la cookie, fijación, CSRF, caché de páginas con sesión, open redirect y datos sensibles de los formularios), secretos en código.
 3. **Tests**: que el cambio esté cubierto y que los tests prueben lo que dicen probar.
 4. **Estilo**: PER-CS y `phpcs.xml`, 120 columnas, tipado de parámetros y retornos, coherencia con el resto del código.
 

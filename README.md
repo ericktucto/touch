@@ -684,6 +684,73 @@ every page it draws, a `404` included. Where there is no token of a request, as 
 could not be saved, they give an empty string, so the page is still drawn. If PHP cannot open the session, nothing
 that uses it can be drawn: an error page with them falls back to problem+json, and the error is logged.
 
+#### Forms
+When a form is not valid, `FormMiddleware` takes the browser back to it with the errors of each field and the values
+it sent, so the page can show them. Put it on the routes or groups that receive forms, with `CsrfMiddleware`:
+
+```php
+use Touch\Plugin\Session\CsrfMiddleware;
+use Touch\Plugin\Session\FormMiddleware;
+use Touch\Plugin\Twig\EngineTemplate;
+
+$app->route()->get('/register', fn() => $app->getContainer()->get(EngineTemplate::class)->render('register'));
+$app->route()->post('/register', function (Request $request) use ($users) {
+    $users->create($request->validate([
+        'name' => ['required'],
+        'email' => ['required', 'email'],
+        'password' => ['required', ['lengthMin', 12]],
+    ]));
+
+    return Response::redirect('/', 303);
+})->lazyMiddlewares([CsrfMiddleware::class, FormMiddleware::class]);
+```
+
+When `validate()` fails, or the route throws a `ValidationException` itself, `FormMiddleware` answers `303` to the same
+URL and keeps the errors and the values for the next request. Only a browser gets that: the request has to prefer
+HTML (see [Errors](#errors)) and not be `GET`, `HEAD`, `OPTIONS` or `TRACE`. A `fetch()` that asks for JSON, a client
+of the API and a form sent by `GET` (a search) still get the `422` as problem+json.
+
+With `TwigProvider`, the form reads them with `old()` and `errors()`:
+
+```twig
+<form method="post" action="/register">
+    {{ csrf_field() }}
+    <input name="name" value="{{ old('name') }}">
+    {% for message in errors('name') %}<p class="error">{{ message }}</p>{% endfor %}
+    <input name="email" value="{{ old('email') }}">
+    {% for message in errors('email') %}<p class="error">{{ message }}</p>{% endfor %}
+    <input type="password" name="password">
+    {% for message in errors('password') %}<p class="error">{{ message }}</p>{% endfor %}
+    <button>Sign up</button>
+</form>
+```
+
+`old()` takes a default for the first time the form is shown (`old('email', user.email)`), and `errors()` without a
+field gives all of them by field. Without Twig they are in the `PreviousForm` attribute of the request. Escape what
+`old()` returns, because the client sent it (Twig does it for you):
+
+```php
+use Touch\Plugin\Session\PreviousForm;
+
+$form = $request->getAttribute(PreviousForm::class);
+$name = htmlspecialchars((string) $form->old('name', ''));
+$errors = $form->errors('name'); // the messages of the field, or []
+```
+
+  - Nested fields are asked for with a dot: `old('address.city')` and `errors('address.city')` are the field
+    `name="address[city]"`. PHP turns the dots of a field name into `_`, so do not name a field `address.city`.
+  - `_token` and every field with `password` in its name, at any level, are never kept, so a password has to be typed
+    again. Add others, such as `pin` or `cvv`, with `new FormMiddleware(except: ['pin', 'cvv'])`. Files are not kept
+    either.
+  - When the form is shown at another URL, such as `GET /users/create` for `POST /users`, give its path:
+    `new FormMiddleware('/users/create')`. It has to be a local path, and the query of the `POST` is not kept. An
+    instance goes in `->middleware()` of the route, or in the third parameter of `group()`.
+  - The errors and the values are flash messages of their own, not in `getFlashes()`: they last until the next request
+    that uses the session, which is the form after the redirect, unless another request that uses the session (an
+    image or a `fetch()` served by PHP) comes first.
+  - The values are saved whole in the session, so a very large field stays in it until the next request.
+  - The session is opened only when a form fails or when a page calls `old()` or `errors()`.
+
 ## Ecosystem
 ### Routing
 Routes map a method and a path to a handler: a closure, `[Controller::class, "method"]` or an invokable class.
