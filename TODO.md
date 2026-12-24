@@ -20,6 +20,7 @@ Sirve a tres propósitos a la vez, y cada decisión debe respetar los tres:
 | Fase 3 · `v1.0.5-alpha` | Features para APIs reales: validación, errores, 405, bodies de formulario | Publicado |
 | Primera estable · `v1.1.0` | API pública congelada y documentada, tras las fases 2 y 3 | Publicado |
 | Fase 4 · `v1.3.0` | Aplicaciones con páginas HTML: errores en HTML, sesiones y CSRF | Publicado |
+| Fase 5 · `v1.4.0` | Formularios HTML: volver al formulario con los errores y los valores enviados | Siguiente |
 
 ## Ahora
 
@@ -28,7 +29,61 @@ nivel 3, `with*()` de `Request` que devuelven `Request` y la clave `definitions`
 Fase 4 como `v1.3.0` (errores en HTML, sesiones y CSRF), `v1.3.1` (Twig 3.32.1 como mínimo) y `v1.3.2` (funciones
 CSRF de Twig sin token).
 Desde `v1.1.0` Touch sigue SemVer (sección "Public API and versioning" del README): un cambio que rompa la API
-pública espera a una 2.0. Lo pendiente está en "Más adelante".
+pública espera a una 2.0. Siguiente: la Fase 5, planificada abajo; el resto está en "Más adelante".
+
+## Fase 5 · `v1.4.0`: formularios HTML
+
+**Objetivo:** que un formulario HTML con datos que no valen vuelva a mostrarse con los errores de cada campo y lo que
+el usuario escribió, sin código de pegamento en cada controlador.
+
+**Terminado cuando:** en una ruta que lo pida, un POST del navegador que no pasa `$request->validate()` redirija con
+`303` al formulario y este muestre los errores y los valores enviados (salvo las contraseñas), que desaparecen en la
+petición siguiente; un `fetch()` que pide JSON a esa misma ruta, y cualquier ruta que no lo pida, sigan recibiendo el
+`422` en problem+json como en `v1.3.2`; y `composer check` siga en verde, con tests de punta a punta en el servidor
+embebido de PHP.
+
+#### Decisiones
+
+1. **Es parte de lo HTML de Touch, no del núcleo.** Touch es API-first: el núcleo no cambia y el `422` en
+   problem+json sigue siendo la respuesta a un `ValidationException`. La redirección vive en el plugin de sesiones,
+   porque guarda los errores y los valores en el flash (decisión 3 de la Fase 4); sin `SessionProvider`, el
+   middleware lanza `LogicException`, como `CsrfMiddleware`.
+2. **Solo donde se pida.** Un middleware `@api` que se pone en las rutas o grupos con formularios, como
+   `CsrfMiddleware` (decisión 5 de la Fase 4); no es global. Solo actúa cuando el cliente prefiere HTML, con la misma
+   regla de `Accept` de la decisión 1 de la Fase 4, y en métodos que no son seguros: un `fetch()` que pide JSON recibe
+   su `422`, y un GET que no valida (un buscador) también, porque redirigirlo a sí mismo sería un bucle.
+3. **Vuelve a la misma URL del POST, con GET.** Es predecible y no puede llevar a otro sitio, como sí podría la
+   cabecera `Referer`, que además puede faltar. La redirección es solo al path y la query, sin host. Para un
+   formulario que se muestra en otra URL (`GET /users/create` y `POST /users`), el middleware acepta un path propio,
+   que tiene que ser local (empieza por `/` y no por `//`); si no, `InvalidArgumentException` al crearlo.
+4. **Guarda todo lo enviado salvo lo sensible.** Quedan fuera `_token` y los campos cuyo nombre contiene `password`,
+   en cualquier nivel (`password`, `password_confirmation`, `user[current_password]`): una contraseña no debe quedar
+   en la sesión ni volver a pintarse. Se pueden añadir otros nombres. Los archivos no se guardan (no están en el
+   body).
+5. **Se leen como el token CSRF.** Un objeto `@api` como atributo de cada petición, con `old()` (con valor por
+   defecto y notación `a.b` para los campos anidados) y `errors()` (de un campo, o todos), y las funciones de Twig
+   `old()` y `errors()` con `TwigProvider`, registradas igual que `csrf_field()` (`TwigProvider::EXTENSIONS`). Lee el
+   flash solo cuando se usa, así que una página que no los pide no abre la sesión. Lo que devuelve `old()` es lo que
+   mandó el usuario: Twig lo escapa, y el README avisa de escaparlo sin Twig.
+
+Nombres provisionales: `FormMiddleware` y `PreviousForm`.
+
+Fuera de la fase: volver a la página anterior (`Referer` o la URL anterior guardada en la sesión), redirigir a una
+ruta con nombre, el mensaje opcional de `ValidationException` (`detail`) y los formularios de varios pasos.
+
+#### Pasos
+
+- [ ] 1. Middleware y objeto del formulario anterior en el plugin de sesiones (decisiones 1 a 5): con un
+      `ValidationException`, el cliente prefiere HTML y el método no es seguro, guarda en el flash los errores y los
+      valores sin lo sensible y responde `303` a la misma URL o al path dado; si no, lo deja pasar. Tests: HTML y JSON,
+      GET que no valida, contraseñas y `_token` fuera (también anidados), path propio y uno que no es local, sin
+      `SessionProvider`, que no abre la sesión si no se usa y, de punta a punta, POST → 303 → GET con los errores y
+      valores → GET siguiente sin ellos.
+- [ ] 2. Funciones `old()` y `errors()` de Twig con `TwigProvider::EXTENSIONS`, como `csrf_field()`, y vacías sin una
+      petición (como las de CSRF en `v1.3.2`). Tests: en una plantilla, contenedor compilado y el job "Sessions without
+      Twig".
+- [ ] 3. README (subsección "Forms" en "Sessions", después de "CSRF protection", y la tabla `@api`), lista de plugins
+      de `.claude/agents/*.md` si hace falta. Publicar `v1.4.0`.
 
 ## Más adelante
 
@@ -43,20 +98,7 @@ Sin fase asignada, de mayor a menor prioridad.
       `$_SESSION`, que puede dar a un usuario los datos de otro, y el strict mode apagado): decidir si van por su canal
       privado de seguridad en vez de en issues públicas.
 
-### Prioridad media
-
-- [ ] Enviar a league/route los tests que reproducen los fallos de 7.0.0, en Pest (el formato de su suite), en las
-      issues [#368](https://github.com/thephpleague/route/issues/368) (rutas con el mismo método y path en hosts
-      distintos) y [#369](https://github.com/thephpleague/route/issues/369) (rutas `OPTIONS` automáticas sin
-      estrategia y que chocan entre sí).
-
-- [ ] Formularios completos, candidata a Fase 5 (quedó fuera de la Fase 4): tras una validación fallida, redirigir al
-      formulario con los errores y los valores enviados, para volver a pintarlo. Hay que planificarla.
-
 ### Prioridad baja
-
-- [ ] Proponer a league/route el arreglo de la parte 1 de #369, una línea en `buildOptionsRoutes()`:
-      `$route->setStrategy($this->getStrategy())`. Opcional, después de los tests.
 
 - [ ] Las sesiones en Clockwork (quedó fuera de la Fase 4): los datos de la sesión y los mensajes flash en su panel.
 
@@ -71,7 +113,8 @@ Sin fase asignada, de mayor a menor prioridad.
 - [ ] Cuando mezzio-session-ext publique los arreglos: quitar de `Persistence` lo que ya no haga falta y subir su
       versión mínima.
 
-- [ ] Cuando league/route publique el arreglo de #368: quitar `prepareRoutes()` de `Touch\Http\Router` y subir la
+- [ ] Cuando league/route publique el arreglo de [#368](https://github.com/thephpleague/route/issues/368) (rutas
+      con el mismo método y path en hosts distintos): quitar `prepareRoutes()` de `Touch\Http\Router` y subir la
       versión mínima de `league/route`. La respuesta a `OPTIONS` de Touch se queda como está.
 
 ## Hecho
