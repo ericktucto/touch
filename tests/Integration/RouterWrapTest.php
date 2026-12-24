@@ -91,6 +91,58 @@ class RouterWrapTest extends TestCase
     }
 
     #[Test]
+    public function an_outermost_wrapper_runs_outside_the_ones_already_added(): void
+    {
+        $log = new \ArrayObject();
+        $app = $this->app();
+        $app->route()
+            ->wrap($this->tag('a', $log))
+            ->wrap($this->tag('b', $log))
+            ->wrap($this->tag('c', $log), outermost: true)
+            ->wrap($this->tag('d', $log));
+
+        $response = $app->handle(new ServerRequest('GET', '/ok'));
+
+        $this->assertSame(
+            ['in:c', 'in:a', 'in:b', 'in:d', 'out:d', 'out:b', 'out:a', 'out:c'],
+            $log->getArrayCopy(),
+        );
+        $this->assertSame(['d', 'b', 'a', 'c'], $response->getHeader('X-Wrap'));
+    }
+
+    #[Test]
+    public function the_last_outermost_wrapper_added_is_the_outer_one(): void
+    {
+        $log = new \ArrayObject();
+        $app = $this->app();
+        $app->route()
+            ->wrap($this->tag('first', $log), outermost: true)
+            ->wrap($this->tag('second', $log), outermost: true);
+
+        $app->handle(new ServerRequest('GET', '/ok'));
+
+        $this->assertSame(['in:second', 'in:first', 'out:first', 'out:second'], $log->getArrayCopy());
+    }
+
+    #[Test]
+    public function an_outermost_wrapper_sees_the_500_of_a_wrapper_added_before_it(): void
+    {
+        $app = $this->app();
+        $app->route()->wrap(new class implements MiddlewareInterface {
+            public function process(ServerRequestInterface $request, RequestHandlerInterface $next): ResponseInterface
+            {
+                throw new RuntimeException('wrapper secret');
+            }
+        })->wrap($this->tag('outer'), outermost: true);
+
+        $response = $app->handle(new ServerRequest('GET', '/ok'));
+
+        $this->assertSame(500, $response->getStatusCode());
+        $this->assertSame(self::GENERIC, (string) $response->getBody());
+        $this->assertSame('outer', $response->getHeaderLine('X-Wrap'));
+    }
+
+    #[Test]
     public function wrapper_that_throws_gets_generic_500(): void
     {
         $app = $this->app();

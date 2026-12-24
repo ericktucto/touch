@@ -22,9 +22,12 @@ use function DI\factory;
  * Clockwork debugger. It only activates when the `debug` config key is true and, like Whoops, can be registered
  * always: without debug nothing from itsgoingd/clockwork is loaded.
  *
- * It hooks into the router with Router::wrap(), so 404, 405 and 500 responses are recorded too. Twig views and
- * Eloquent queries are collected only if TwigProvider / EloquentProvider are registered (and, for queries,
- * illuminate/events is installed), in any registration order.
+ * It hooks into the router with Router::wrap(), so 404, 405 and 500 responses are recorded too. It wraps outside
+ * the other plugins, in any registration order, so it also sees what they do, such as the 500 of a session that
+ * could not be saved.
+ *
+ * Twig views and Eloquent queries are collected only if TwigProvider / EloquentProvider are registered (and, for
+ * queries, illuminate/events is installed), in any registration order.
  *
  * @api
  */
@@ -63,7 +66,7 @@ final class ClockworkProvider extends AbstractServiceProvider
         $router = $container->get(Router::class);
         /** @var ResponseFactoryInterface $responses */
         $responses = $container->get(ResponseFactoryInterface::class);
-        $router->wrap((new Middleware($clockwork))->withResponseFactory($responses));
+        $router->wrap((new Middleware($clockwork))->withResponseFactory($responses), outermost: true);
 
         $application = new ApplicationDataSource($router);
         $router->wrap($application);

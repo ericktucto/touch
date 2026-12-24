@@ -5,7 +5,9 @@
  * sessions plugin. The sessions are saved in the directory of the TOUCH_SESSION_DIR environment variable, and
  * TOUCH_SESSION_OPTIONS has the options of the provider as JSON. With TOUCH_SESSION_TWIG (`before` or `after`, the
  * order of the two providers) it has the Twig plugin too, and with TOUCH_SESSION_ERROR_PAGES as well Twig draws the
- * errors with the page of csrf-error-views, which uses the CSRF functions.
+ * errors with the page of csrf-error-views, which uses the CSRF functions. With TOUCH_SESSION_CLOCKWORK (`before` or
+ * `after`, the order of Clockwork's provider and the sessions one) it has the Clockwork plugin with debug on, and
+ * saves what it records in the directory of TOUCH_SESSION_CLOCKWORK_DIR.
  */
 
 use Mezzio\Flash\FlashMessagesInterface;
@@ -14,6 +16,7 @@ use Touch\Application;
 use Touch\Core\Kernel;
 use Touch\Http\Request;
 use Touch\Http\Response;
+use Touch\Plugin\Clockwork\ClockworkProvider;
 use Touch\Plugin\Session\CsrfMiddleware;
 use Touch\Plugin\Session\CsrfToken;
 use Touch\Plugin\Session\FormMiddleware;
@@ -31,13 +34,23 @@ if (isset($_SERVER['HTTP_X_TEST_HTTPS'])) {
 ini_set('session.save_path', (string) getenv('TOUCH_SESSION_DIR'));
 
 $errorPages = (string) getenv('TOUCH_SESSION_ERROR_PAGES') !== '';
-$kernel = new Kernel(dirname(__DIR__) . ($errorPages ? '/csrf-error-pages.yml' : '/production.yml'));
+$clockwork = (string) getenv('TOUCH_SESSION_CLOCKWORK');
+$config = $clockwork !== '' ? '/testing-debug.yml' : '/production.yml';
+$kernel = new Kernel(dirname(__DIR__) . ($errorPages ? '/csrf-error-pages.yml' : $config));
 $options = json_decode((string) getenv('TOUCH_SESSION_OPTIONS') ?: '[]', true, flags: JSON_THROW_ON_ERROR);
 $providers = [new SessionProvider($options)];
 $twig = (string) getenv('TOUCH_SESSION_TWIG');
 if ($twig !== '') {
     $twigProvider = new TwigProvider(errorPages: $errorPages);
     $providers = $twig === 'before' ? [$twigProvider, ...$providers] : [...$providers, $twigProvider];
+}
+if ($clockwork !== '') {
+    $clockworkProvider = new ClockworkProvider([
+        'storage_files_path' => (string) getenv('TOUCH_SESSION_CLOCKWORK_DIR'),
+        // No random cleanup of old requests: it must never delete what the test reads.
+        'storage_expiration' => false,
+    ]);
+    $providers = $clockwork === 'before' ? [$clockworkProvider, ...$providers] : [...$providers, $clockworkProvider];
 }
 $kernel->addProvider(...$providers);
 $app = Application::create($kernel);

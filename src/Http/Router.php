@@ -34,11 +34,17 @@ final class Router extends LeagueRouter
     /**
      * Adds a middleware that wraps the whole dispatch. Unlike middleware(), it runs on every request, also when no
      * route matches (404/405), and outside the error handler, so it sees the final response (500s included).
-     * Wrappers run in the order they are added: the first one is the outermost.
+     * Wrappers run in the order they are added: the first one is the outermost. With $outermost the middleware goes
+     * outside the ones already added, for one that has to see what all of them do (a profiler); among those that
+     * ask for it, the last one added is the outermost.
      */
-    public function wrap(MiddlewareInterface $middleware): static
+    public function wrap(MiddlewareInterface $middleware, bool $outermost = false): static
     {
-        $this->wrappers[] = $middleware;
+        if ($outermost) {
+            array_unshift($this->wrappers, $middleware);
+        } else {
+            $this->wrappers[] = $middleware;
+        }
         return $this;
     }
 

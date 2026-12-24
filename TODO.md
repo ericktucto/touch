@@ -75,7 +75,7 @@ Fuera: mostrar el token CSRF, las sesiones que no son del plugin de Touch y la c
 Cada paso es un commit con `composer check` en verde. Versión: `v1.5.0`, porque `Router::wrap()` gana un parámetro y
 nada rompe compatibilidad.
 
-- [ ] 1. Núcleo y Clockwork (decisión 1): `Router::wrap($middleware, outermost: true)`. Con dos, el último que se
+- [x] 1. Núcleo y Clockwork (decisión 1): `Router::wrap($middleware, outermost: true)`. Con dos, el último que se
       añade queda por fuera. El middleware de Clockwork lo usa; `ApplicationDataSource` sigue con `wrap()` normal,
       cerca de la ruta. Tests: el orden de los wrappers con y sin `outermost`; de punta a punta, con `SessionProvider`
       antes y después, Clockwork registra el `500` de una sesión que no se pudo guardar. README: `outermost` en la

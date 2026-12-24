@@ -35,6 +35,13 @@ class SessionServerTest extends TestCase
         }
         $this->servers = [];
         array_map('unlink', $this->sessionFiles());
+        $clockwork = "{$this->sessions}/clockwork";
+        if (is_dir($clockwork)) {
+            foreach (array_diff(scandir($clockwork) ?: [], ['.', '..']) as $file) {
+                unlink("{$clockwork}/{$file}");
+            }
+            rmdir($clockwork);
+        }
         rmdir($this->sessions);
     }
 
@@ -47,7 +54,10 @@ class SessionServerTest extends TestCase
         array $phpOptions = [],
         string $twig = '',
         bool $errorPages = false,
+        string $clockwork = '',
     ): BuiltInServer {
+        putenv("TOUCH_SESSION_CLOCKWORK={$clockwork}");
+        putenv("TOUCH_SESSION_CLOCKWORK_DIR={$this->sessions}/clockwork");
         putenv("TOUCH_SESSION_TWIG={$twig}");
         putenv('TOUCH_SESSION_ERROR_PAGES=' . ($errorPages ? '1' : ''));
         putenv('TOUCH_SESSION_DIR=' . ($this->sessionPath ?? $this->sessions));
@@ -59,6 +69,8 @@ class SessionServerTest extends TestCase
             putenv('TOUCH_SESSION_OPTIONS');
             putenv('TOUCH_SESSION_TWIG');
             putenv('TOUCH_SESSION_ERROR_PAGES');
+            putenv('TOUCH_SESSION_CLOCKWORK');
+            putenv('TOUCH_SESSION_CLOCKWORK_DIR');
         }
     }
 
@@ -384,6 +396,35 @@ class SessionServerTest extends TestCase
         $this->assertSame(500, $response->status);
         $this->assertFalse($response->hasHeader('Set-Cookie'));
         $this->assertStringContainsString("The session could not be {$action}: session_start()", $server->log());
+    }
+
+    /** @return array<string, array{string}> */
+    public static function clockworkOrders(): array
+    {
+        return [
+            'Clockwork registered before the sessions' => ['before'],
+            'Clockwork registered after the sessions' => ['after'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('clockworkOrders')]
+    public function clockwork_records_the_500_of_a_session_that_could_not_be_saved(string $order): void
+    {
+        $this->sessionPath = "{$this->sessions}/missing";
+        $server = $this->server(clockwork: $order);
+
+        $response = $this->get($server, '/visits');
+
+        $this->assertSame(500, $response->status);
+        $this->assertStringContainsString('The session could not be saved', $server->log());
+        $records = array_map(
+            fn(string $file): array => json_decode((string) file_get_contents($file), true, flags: JSON_THROW_ON_ERROR),
+            glob("{$this->sessions}/clockwork/*.json") ?: [],
+        );
+        $this->assertSame(['/visits'], array_column($records, 'uri'));
+        $this->assertSame([500], array_column($records, 'responseStatus'));
+        $this->assertSame($records[0]['id'], $response->header('X-Clockwork-Id'));
     }
 
     #[Test]

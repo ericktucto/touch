@@ -476,6 +476,8 @@ When active, open the web interface at `/clockwork` or use the Clockwork browser
 needs `illuminate/events`, which `illuminate/database` does not install: with `EloquentProvider` and `debug` on,
 the application fails to boot until you run `composer require --dev illuminate/events`. Responses that do not reach
 a controller are recorded too: 404, 405 and 500 (it uses `$app->route()->wrap()`, see [Middleware](#middleware)).
+It wraps outside the other plugins, in any registration order, so it also sees what they do, such as the 500 of a
+session that could not be saved.
 Model events are not enabled by Clockwork: if you set your own dispatcher with `Model::setEventDispatcher()`, it is
 reused to also record model actions.
 
@@ -1025,6 +1027,13 @@ Clockwork hook in.
 
 ```php
 $app->route()->wrap(new AccessLogMiddleware());
+```
+
+With `outermost: true`, a wrapper goes outside the ones already added, for one that has to see what all of them do,
+such as a profiler (if several ask for it, the last one added is the outermost):
+
+```php
+$app->route()->wrap(new TimingMiddleware(), outermost: true);
 ```
 
 ```php
