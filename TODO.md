@@ -25,39 +25,58 @@ Sirve a tres propósitos a la vez, y cada decisión debe respetar los tres:
 
 Primera estable publicada como `v1.1.0`; después, `v1.1.1` (contenedor compilado de PHP-DI), `v1.2.0` (psalm a
 nivel 3, `with*()` de `Request` que devuelven `Request` y la clave `definitions` con el contenedor compilado) y la
-Fase 4 como `v1.3.0` (errores en HTML, sesiones y CSRF).
+Fase 4 como `v1.3.0` (errores en HTML, sesiones y CSRF) y `v1.3.1` (Twig 3.32.1 como mínimo).
 Desde `v1.1.0` Touch sigue SemVer (sección "Public API and versioning" del README): un cambio que rompa la API
 pública espera a una 2.0. Lo pendiente está en "Más adelante".
 
 ## Más adelante
 
-Sin fase asignada.
+Sin fase asignada, de mayor a menor prioridad.
+
+### Prioridad alta
 
 - [ ] Avisar a mezzio-session-ext de los fallos que Touch arregla en `Touch\Plugin\Session\Persistence` (paso 3 de la
-      Fase 4): el id que PHP rechaza en strict mode y que Mezzio sigue usando, el strict mode que queda apagado tras
-      regenerar, el id viejo que conserva sus datos con `non_locking` y el `$_SESSION` de la petición anterior en un
-      proceso de larga vida. Cuando lo publiquen, quitar de Touch lo que ya no haga falta.
+      Fase 4), con un script que reproduzca cada uno: el id que PHP rechaza en strict mode y que Mezzio sigue usando,
+      el strict mode que queda apagado tras regenerar, el id viejo que conserva sus datos con `non_locking` y el
+      `$_SESSION` de la petición anterior en un proceso de larga vida. Al menos dos tocan la seguridad (ese
+      `$_SESSION`, que puede dar a un usuario los datos de otro, y el strict mode apagado): decidir si van por su canal
+      privado de seguridad en vez de en issues públicas.
 
-- [ ] Seguimiento de los fallos de league/route 7.0.0, avisados en las issues
-      [#368](https://github.com/thephpleague/route/issues/368) (rutas con el mismo método y path en hosts distintos)
-      y [#369](https://github.com/thephpleague/route/issues/369) (rutas `OPTIONS` automáticas sin estrategia y que
-      chocan entre sí). Pendiente:
-      - Enviarles los tests que reproducen los fallos, en Pest (el formato de su suite). Más adelante, quizá, el
-        arreglo de la parte 1 de #369: una línea en `buildOptionsRoutes()`, `$route->setStrategy($this->getStrategy())`.
-      - Cuando publiquen el arreglo de #368: quitar `prepareRoutes()` de `Touch\Http\Router` y subir la versión mínima
-        de `league/route`. La respuesta a `OPTIONS` de Touch se queda como está.
+### Prioridad media
 
-- [ ] Subir el mínimo de `twig/twig` a `^3.32.1` en `require-dev`, `suggest` y `conflict` (`<3.32.1 || >=4.0`):
-      `composer audit` marca 4 vulnerabilidades en las anteriores (publicadas el 2026-12-21; dos sobre el
-      `autoescape` de `embed` y de las macros, dos sobre el sandbox). Hoy Touch acepta cualquier `^3.0`.
+- [ ] Enviar a league/route los tests que reproducen los fallos de 7.0.0, en Pest (el formato de su suite), en las
+      issues [#368](https://github.com/thephpleague/route/issues/368) (rutas con el mismo método y path en hosts
+      distintos) y [#369](https://github.com/thephpleague/route/issues/369) (rutas `OPTIONS` automáticas sin
+      estrategia y que chocan entre sí).
+
+- [ ] Formularios completos, candidata a Fase 5 (quedó fuera de la Fase 4): tras una validación fallida, redirigir al
+      formulario con los errores y los valores enviados, para volver a pintarlo. Hay que planificarla.
+
+### Prioridad baja
 
 - [ ] `csrf_field()` y `csrf_token()` en una plantilla de error lanzan `LogicException` si el error ocurre fuera del
       middleware de sesiones (un wrapper exterior al de sesiones que lanza, o `Router::dispatch()`): `CsrfTokenHolder`
-      está vacío. Solo afecta a quien use CSRF en las páginas de error. Decidir si devuelven `''` o se documenta.
+      está vacío. Hoy esa página no se pinta: Touch responde problem+json y registra el fallo. Solo afecta a quien use
+      CSRF en las páginas de error. Decidir si devuelven `''` o se documenta.
 
-- [ ] Test en la CI del plugin de sesiones sin Twig instalado: `SessionProvider::register()` solo añade `CsrfExtension`
-      a `TwigProvider::EXTENSIONS` si existe `Twig\Environment`, y esa rama no la cubre ningún test (en la suite Twig
-      siempre está). Un job o un paso que quite `twig/twig` y pase `tests/Plugin/Session`.
+- [ ] Proponer a league/route el arreglo de la parte 1 de #369, una línea en `buildOptionsRoutes()`:
+      `$route->setStrategy($this->getStrategy())`. Opcional, después de los tests.
+
+- [ ] Las sesiones en Clockwork (quedó fuera de la Fase 4): los datos de la sesión y los mensajes flash en su panel.
+
+- [ ] Whoops dentro del router (quedó fuera de la Fase 4): hoy solo ve los errores de fuera del router (arranque,
+      emisión); los de las rutas los responde `ThrowableHandler`, en JSON o como página de error.
+
+- [ ] Guardar la sesión en una caché PSR-6 con `mezzio/mezzio-session-cache`, como opción de `SessionProvider` (quedó
+      fuera de la Fase 4).
+
+### Esperan a otros proyectos
+
+- [ ] Cuando mezzio-session-ext publique los arreglos: quitar de `Persistence` lo que ya no haga falta y subir su
+      versión mínima.
+
+- [ ] Cuando league/route publique el arreglo de #368: quitar `prepareRoutes()` de `Touch\Http\Router` y subir la
+      versión mínima de `league/route`. La respuesta a `OPTIONS` de Touch se queda como está.
 
 ## Hecho
 
@@ -380,3 +399,18 @@ Cada paso es un commit con `composer check` en verde, y añade sus clases `@api`
       `.claude/agents/*.md`. Publicar `v1.3.0`.
 
 Publicada en Packagist como `v1.3.0`.
+
+### `v1.3.1`: Twig 3.32.1 y sesiones sin Twig en la CI
+
+- [x] Subir el mínimo de `twig/twig` a `^3.32.1` en `require-dev`, `suggest` y `conflict` (`<3.32.1 || >=4.0`):
+      `composer audit` marca 4 vulnerabilidades en las anteriores (publicadas el 2026-12-21; dos sobre el
+      `autoescape` de `embed` y de las macros, dos sobre el sandbox). Antes Touch aceptaba cualquier `^3.0`. También
+      actualizado en el entorno local (`composer update twig/twig`; `composer.lock` no está en git). README: la
+      versión mínima y `composer update ericktucto/touch twig/twig` si Composer no deja actualizar Touch.
+- [x] Test en la CI del plugin de sesiones sin Twig instalado: `SessionProvider::register()` solo añade `CsrfExtension`
+      a `TwigProvider::EXTENSIONS` si existe `Twig\Environment`, y esa rama no la cubre ningún test (en la suite Twig
+      siempre está). Job "Sessions without Twig": quita `twig/twig`, pasa `tests/Plugin/Session` sin el grupo `twig`
+      (los 3 tests que usan Twig) y el test del contenedor compilado con sesiones, el único que falla si se quita la
+      comprobación (al compilar lee `CsrfExtension`, que hereda de una clase de Twig).
+
+Publicada en Packagist como `v1.3.1`.
