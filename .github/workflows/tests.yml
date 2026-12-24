@@ -85,3 +85,36 @@ jobs:
 
       - name: Run core tests
         run: ./vendor/bin/phpunit --testsuite core --testdox
+
+  # The sessions plugin must work without Twig, which it only needs for csrf_field() and csrf_token().
+  sessions-without-twig:
+    runs-on: ubuntu-latest
+
+    name: Sessions without Twig
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: '8.4'
+
+      - name: Install dependencies
+        run: composer install --prefer-dist --no-progress --no-interaction
+
+      - name: Remove Twig
+        run: composer remove --dev --no-progress --no-interaction twig/twig
+
+      - name: Run session tests
+        run: ./vendor/bin/phpunit tests/Plugin/Session --exclude-group twig --fail-on-empty-test-suite --testdox
+
+      # Only the compiled container reads the classes of its definitions when it is built, so only it would load a
+      # class of Twig that the sessions plugin defined without Twig.
+      - name: Run the compiled container with sessions
+        run: >-
+          ./vendor/bin/phpunit tests/Plugin/CompiledContainerTest.php --filter sessions_reach_the_routes
+          --fail-on-empty-test-suite --testdox

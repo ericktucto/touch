@@ -3,6 +3,7 @@
 namespace Touch\Tests\Plugin\Session;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Touch\Tests\Integration\BuiltInServer;
@@ -194,6 +195,7 @@ class CsrfServerTest extends TestCase
 
     #[Test]
     #[DataProvider('providerOrders')]
+    #[Group('twig')]
     public function the_twig_functions_give_the_token(string $order): void
     {
         $server = self::start($order);

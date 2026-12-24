@@ -339,7 +339,9 @@ inject it. `TwigProvider` accepts the `Twig\Environment` options:
 $kernel->addProvider(new TwigProvider(['cache' => dirname(__DIR__) . '/var/twig']));
 ```
 
-If `twig/twig` is not installed, the provider throws `MissingPackageException` when the application boots.
+If `twig/twig` is not installed, the provider throws `MissingPackageException` when the application boots. Touch
+needs Twig 3.32.1 or later, because the versions before it have known security issues: if Composer does not let you
+update Touch, update both with `composer update ericktucto/touch twig/twig`.
 
 #### Error pages
 The provider can also draw the errors (`404`, `500`...) as HTML pages. It is off by default:

@@ -73,7 +73,7 @@
     "illuminate/events": "^12.0 || ^13.0",
     "vimeo/psalm": "^6.16",
     "filp/whoops": "^2.15",
-    "twig/twig": "^3.0",
+    "twig/twig": "^3.32.1",
     "illuminate/database": "^12.0 || ^13.0",
     "itsgoingd/clockwork": "^5.1",
     "mezzio/mezzio-session": "^1.18",
@@ -81,7 +81,7 @@
     "mezzio/mezzio-flash": "^1.11"
   },
   "suggest": {
-    "twig/twig": "HTML templates with Touch\\Plugin\\Twig\\TwigProvider (^3.0)",
+    "twig/twig": "HTML templates with Touch\\Plugin\\Twig\\TwigProvider (^3.32.1)",
     "illuminate/database": "Eloquent ORM with Touch\\Plugin\\Eloquent\\EloquentProvider (^12.0 || ^13.0)",
     "filp/whoops": "Error pages with Touch\\Plugin\\Whoops\\WhoopsProvider, as a dev dependency (^2.15)",
     "itsgoingd/clockwork": "Debugger with Touch\\Plugin\\Clockwork\\ClockworkProvider, as a dev dependency (^5.1)",
@@ -92,7 +92,7 @@
     "symfony/var-dumper": "dump() and dd() while developing"
   },
   "conflict": {
-    "twig/twig": "<3.0 || >=4.0",
+    "twig/twig": "<3.32.1 || >=4.0",
     "illuminate/database": "<12.0 || >=14.0",
     "illuminate/events": "<12.0 || >=14.0",
     "filp/whoops": "<2.15 || >=3.0",

@@ -7,6 +7,7 @@ use InvalidArgumentException;
 use Mezzio\Flash\FlashMessagesInterface;
 use Mezzio\Session\SessionInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ServerRequestInterface;
@@ -158,6 +159,7 @@ class SessionProviderTest extends TestCase
 
     #[Test]
     #[DataProvider('providerOrders')]
+    #[Group('twig')]
     public function the_csrf_functions_of_twig_need_a_request(bool $twigFirst): void
     {
         $providers = [new TwigProvider(), new SessionProvider()];
@@ -177,6 +179,7 @@ class SessionProviderTest extends TestCase
 
     #[Test]
     #[DataProvider('unusableViews')]
+    #[Group('twig')]
     public function twig_without_a_views_directory_does_not_stop_the_application(string $fixture): void
     {
         $app = $this->appFrom($fixture, new TwigProvider(), new SessionProvider());
