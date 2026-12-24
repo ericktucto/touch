@@ -25,7 +25,8 @@ Sirve a tres propósitos a la vez, y cada decisión debe respetar los tres:
 
 Primera estable publicada como `v1.1.0`; después, `v1.1.1` (contenedor compilado de PHP-DI), `v1.2.0` (psalm a
 nivel 3, `with*()` de `Request` que devuelven `Request` y la clave `definitions` con el contenedor compilado) y la
-Fase 4 como `v1.3.0` (errores en HTML, sesiones y CSRF) y `v1.3.1` (Twig 3.32.1 como mínimo).
+Fase 4 como `v1.3.0` (errores en HTML, sesiones y CSRF), `v1.3.1` (Twig 3.32.1 como mínimo) y `v1.3.2` (funciones
+CSRF de Twig sin token).
 Desde `v1.1.0` Touch sigue SemVer (sección "Public API and versioning" del README): un cambio que rompa la API
 pública espera a una 2.0. Lo pendiente está en "Más adelante".
 
@@ -53,11 +54,6 @@ Sin fase asignada, de mayor a menor prioridad.
       formulario con los errores y los valores enviados, para volver a pintarlo. Hay que planificarla.
 
 ### Prioridad baja
-
-- [ ] `csrf_field()` y `csrf_token()` en una plantilla de error lanzan `LogicException` si el error ocurre fuera del
-      middleware de sesiones (un wrapper exterior al de sesiones que lanza, o `Router::dispatch()`): `CsrfTokenHolder`
-      está vacío. Hoy esa página no se pinta: Touch responde problem+json y registra el fallo. Solo afecta a quien use
-      CSRF en las páginas de error. Decidir si devuelven `''` o se documenta.
 
 - [ ] Proponer a league/route el arreglo de la parte 1 de #369, una línea en `buildOptionsRoutes()`:
       `$route->setStrategy($this->getStrategy())`. Opcional, después de los tests.
@@ -414,3 +410,16 @@ Publicada en Packagist como `v1.3.0`.
       comprobación (al compilar lee `CsrfExtension`, que hereda de una clase de Twig).
 
 Publicada en Packagist como `v1.3.1`.
+
+### `v1.3.2`: funciones CSRF de Twig sin token
+
+- [x] `csrf_field()` y `csrf_token()` lanzaban `LogicException` sin el token de una petición: en la página de error de
+      una sesión que no se pudo guardar (se pinta cuando la sesión ya se cerró) o de un wrapper registrado antes que
+      `SessionProvider`. La página no se pintaba y Touch respondía problem+json, también con un layout que las usa en
+      todas las páginas. Ahora dan `''`: la página se pinta y un formulario sin token recibe el 403 de
+      `CsrfMiddleware`. Si PHP no puede abrir la sesión siguen fallando, como todo lo que la usa (la página de error
+      cae a problem+json y queda en el log): tragarse ese error escondería la sesión rota. Tests: las funciones fuera
+      de una petición y, de punta a punta, la página de error de una sesión que no se pudo guardar. README: que un
+      layout con ellas abre una sesión en cada página, también en un `404`.
+
+Publicada en Packagist como `v1.3.2`.
