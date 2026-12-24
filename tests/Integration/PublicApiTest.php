@@ -42,6 +42,8 @@ class PublicApiTest extends TestCase
         'Touch\Plugin\Eloquent\EloquentProvider',
         'Touch\Plugin\Session\CsrfMiddleware',
         'Touch\Plugin\Session\CsrfToken',
+        'Touch\Plugin\Session\FormMiddleware',
+        'Touch\Plugin\Session\PreviousForm',
         'Touch\Plugin\Session\SessionProvider',
         'Touch\Plugin\Twig\EngineTemplate',
         'Touch\Plugin\Twig\TwigProvider',

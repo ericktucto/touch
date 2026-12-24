@@ -21,6 +21,7 @@ use Touch\Core\Contracts\ServiceProvider;
 use Touch\Core\Kernel;
 use Touch\Plugin\Clockwork\ClockworkProvider;
 use Touch\Plugin\Eloquent\EloquentProvider;
+use Touch\Plugin\Session\FormMiddleware;
 use Touch\Plugin\Session\SessionProvider;
 use Touch\Plugin\Twig\EngineTemplate;
 use Touch\Plugin\Twig\TwigProvider;
@@ -226,6 +227,17 @@ class CompiledContainerTest extends TestCase
         $response = $app->handle(new ServerRequest('GET', '/api'));
 
         $this->assertSame('{"session":true}', (string) $response->getBody());
+    }
+
+    #[Test]
+    public function the_form_middleware_is_built_by_the_container(): void
+    {
+        $app = $this->app('production', new SessionProvider());
+        $app->route()->post('/form', fn() => ['ok' => true])->lazyMiddleware(FormMiddleware::class);
+
+        $response = $app->handle(new ServerRequest('POST', '/form'));
+
+        $this->assertSame('{"ok":true}', (string) $response->getBody());
     }
 
     #[Test]

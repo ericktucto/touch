@@ -16,6 +16,8 @@ use Touch\Http\Request;
 use Touch\Http\Response;
 use Touch\Plugin\Session\CsrfMiddleware;
 use Touch\Plugin\Session\CsrfToken;
+use Touch\Plugin\Session\FormMiddleware;
+use Touch\Plugin\Session\PreviousForm;
 use Touch\Plugin\Session\SessionProvider;
 use Touch\Plugin\Twig\EngineTemplate;
 use Touch\Plugin\Twig\TwigProvider;
@@ -98,6 +100,24 @@ $app->route()->post('/login-page', function (Request $request) use ($session, $t
     $session($request)->regenerate();
     return Response::html($token($request)->field());
 })->lazyMiddleware(CsrfMiddleware::class);
+$app->route()->get('/register', function (Request $request) use ($flash) {
+    $form = $request->getAttribute(PreviousForm::class);
+    return [
+        'errors' => $form->errors(),
+        'name' => $form->old('name'),
+        'email' => $form->old('email'),
+        'password' => $form->old('password'),
+        'flashes' => $flash($request)->getFlashes(),
+    ];
+});
+$app->route()->post('/register', function (Request $request) use ($flash) {
+    if ($request->body('notice') !== null) {
+        $flash($request)->flash('notice', $request->body('notice'));
+    }
+    $request->validate(['email' => ['required', 'email'], 'password' => ['required']]);
+    return Response::redirect('/welcome', 303);
+})->lazyMiddleware(FormMiddleware::class);
+$app->route()->post('/quiet', fn() => ['status' => session_status()])->lazyMiddleware(FormMiddleware::class);
 $app->route()->get('/echo-only', function () {
     echo 'early';
     return [];

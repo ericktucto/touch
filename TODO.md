@@ -73,12 +73,19 @@ ruta con nombre, el mensaje opcional de `ValidationException` (`detail`) y los f
 
 #### Pasos
 
-- [ ] 1. Middleware y objeto del formulario anterior en el plugin de sesiones (decisiones 1 a 5): con un
-      `ValidationException`, el cliente prefiere HTML y el método no es seguro, guarda en el flash los errores y los
-      valores sin lo sensible y responde `303` a la misma URL o al path dado; si no, lo deja pasar. Tests: HTML y JSON,
-      GET que no valida, contraseñas y `_token` fuera (también anidados), path propio y uno que no es local, sin
-      `SessionProvider`, que no abre la sesión si no se usa y, de punta a punta, POST → 303 → GET con los errores y
-      valores → GET siguiente sin ellos.
+- [x] 1. `FormMiddleware` y `PreviousForm` en el plugin de sesiones (decisiones 1 a 5). Con un `ValidationException`,
+      un cliente que prefiere HTML y un método que no es seguro, guarda los errores y los valores (sin `_token`, sin lo
+      que contiene `password` y sin `$except`, en cualquier nivel) y responde `303` a la misma path+query o a `$to`; si
+      no, la excepción sigue y responde `422`. El destino nunca lleva host: el path de la petición se normaliza a una
+      sola `/` (`//evil.com/x` → `/evil.com/x`) y `$to` tiene que ser local. El formulario va en su propio contenedor
+      de flash (clave de sesión `_touch_form`), así que no sale en el `getFlashes()` de la aplicación, y caduca con él.
+      `remember()` sustituye el UTF-8 inválido: la sesión de Mezzio pasa lo que guarda por JSON, y un byte inválido
+      habría borrado el contenedor entero. Tests en proceso y de punta a punta (POST → 303 → GET con errores y
+      valores → GET siguiente sin ellos; `fetch()` con JSON → 422; una ruta que no falla no abre la sesión), contenedor
+      compilado y sin Twig. Para el README del paso 3: `old('address.city')` es el campo `name="address[city]"` (PHP
+      convierte en `_` los puntos de los nombres), una petición intermedia que use la sesión consume el formulario, el
+      body entero va a la sesión sin límite de tamaño, `pin` o `cvv` van en `$except` y con `$to` no se conserva la
+      query del POST.
 - [ ] 2. Funciones `old()` y `errors()` de Twig con `TwigProvider::EXTENSIONS`, como `csrf_field()`, y vacías sin una
       petición (como las de CSRF en `v1.3.2`). Tests: en una plantilla, contenedor compilado y el job "Sessions without
       Twig".

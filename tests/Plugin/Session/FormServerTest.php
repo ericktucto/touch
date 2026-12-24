@@ -1,0 +1,129 @@
+<?php
+
+namespace Touch\Tests\Plugin\Session;
+
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+use RuntimeException;
+use Touch\Tests\Integration\BuiltInServer;
+use Touch\Tests\Integration\BuiltInServerResponse;
+
+/** End to end: FormMiddleware and PreviousForm, with a real session. */
+class FormServerTest extends TestCase
+{
+    private const string FIXTURE = __DIR__ . '/../Fixtures/SessionServer';
+
+    private static BuiltInServer $server;
+    private static string $sessions;
+
+    public static function setUpBeforeClass(): void
+    {
+        self::$sessions = sys_get_temp_dir() . '/touch-forms-' . bin2hex(random_bytes(6));
+        mkdir(self::$sessions, 0o700);
+        putenv('TOUCH_SESSION_DIR=' . self::$sessions);
+        try {
+            self::$server = BuiltInServer::start(self::FIXTURE);
+        } catch (RuntimeException $exception) {
+            // PHPUnit does not call tearDownAfterClass() when this method fails.
+            rmdir(self::$sessions);
+            throw $exception;
+        } finally {
+            putenv('TOUCH_SESSION_DIR');
+        }
+    }
+
+    public static function tearDownAfterClass(): void
+    {
+        self::$server->stop();
+        array_map('unlink', glob(self::$sessions . '/sess_*') ?: []);
+        rmdir(self::$sessions);
+    }
+
+    /** @param array<string, string> $fields */
+    private function register(string $accept, array $fields = []): BuiltInServerResponse
+    {
+        return self::$server->request(
+            'POST',
+            '/register',
+            ["Accept: {$accept}", 'Content-Type: application/x-www-form-urlencoded'],
+            http_build_query(['name' => 'Erick', 'email' => 'bad', 'password' => 'secret', ...$fields]),
+        );
+    }
+
+    private function cookie(BuiltInServerResponse $response): string
+    {
+        return 'Cookie: ' . explode(';', $response->header('Set-Cookie'))[0];
+    }
+
+    #[Test]
+    public function the_form_gets_the_errors_and_values_once(): void
+    {
+        $post = $this->register('text/html');
+
+        $this->assertSame(303, $post->status);
+        $this->assertSame('/register', $post->header('Location'));
+        $cookie = $this->cookie($post);
+
+        $form = self::$server->request('GET', '/register', [$cookie])->json();
+        $this->assertSame(['email'], array_keys($form['errors']));
+        $this->assertNotEmpty($form['errors']['email']);
+        $this->assertSame('Erick', $form['name']);
+        $this->assertSame('bad', $form['email']);
+        $this->assertNull($form['password']);
+        $this->assertSame([], $form['flashes']);
+
+        $again = self::$server->request('GET', '/register', [$cookie])->json();
+        $this->assertSame(
+            ['errors' => [], 'name' => null, 'email' => null, 'password' => null, 'flashes' => []],
+            $again,
+        );
+    }
+
+    #[Test]
+    public function the_form_and_the_flash_messages_last_the_same(): void
+    {
+        $cookie = $this->cookie($this->register('text/html', ['notice' => 'Check the form']));
+        // It does not use the session, so it consumes neither.
+        self::$server->request('GET', '/plain', [$cookie]);
+
+        $form = self::$server->request('GET', '/register', [$cookie])->json();
+        $this->assertSame('Erick', $form['name']);
+        $this->assertSame(['notice' => 'Check the form'], $form['flashes']);
+
+        $again = self::$server->request('GET', '/register', [$cookie])->json();
+        $this->assertNull($again['name']);
+        $this->assertSame([], $again['flashes']);
+    }
+
+    #[Test]
+    public function a_request_that_uses_the_session_consumes_both_without_reading_them(): void
+    {
+        $cookie = $this->cookie($this->register('text/html', ['notice' => 'Check the form']));
+        self::$server->request('GET', '/visits', [$cookie]);
+
+        $form = self::$server->request('GET', '/register', [$cookie])->json();
+        $this->assertSame([], $form['errors']);
+        $this->assertSame([], $form['flashes']);
+    }
+
+    #[Test]
+    public function a_json_client_gets_the_422(): void
+    {
+        $response = $this->register('application/json');
+
+        $this->assertSame(422, $response->status);
+        $this->assertSame('application/problem+json', $response->header('Content-Type'));
+        $this->assertArrayHasKey('email', $response->json()['errors']);
+        $this->assertFalse($response->hasHeader('Set-Cookie'));
+    }
+
+    #[Test]
+    public function a_form_that_does_not_fail_opens_no_session(): void
+    {
+        $response = self::$server->request('POST', '/quiet', ['Accept: text/html']);
+
+        $this->assertSame(200, $response->status);
+        $this->assertSame(PHP_SESSION_NONE, $response->json()['status']);
+        $this->assertFalse($response->hasHeader('Set-Cookie'));
+    }
+}

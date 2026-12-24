@@ -20,8 +20,8 @@ use function DI\get;
 /**
  * Sessions and flash messages with mezzio-session, on PHP's native session. The routes get them as attributes of the
  * request, `Mezzio\Session\SessionInterface` and `Mezzio\Flash\FlashMessagesInterface`, and the session is only
- * opened when one of them is used. Each request also has its CsrfToken, for CsrfMiddleware, and with TwigProvider the
- * templates have `csrf_token()` and `csrf_field()`.
+ * opened when one of them is used. Each request also has its CsrfToken, for CsrfMiddleware, and its PreviousForm, for
+ * FormMiddleware, and with TwigProvider the templates have `csrf_token()` and `csrf_field()`.
  *
  * It hooks into the router with Router::wrap() and turns `session.use_strict_mode` on.
  *

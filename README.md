@@ -1027,7 +1027,7 @@ The `@api` classes, by namespace:
 | `Touch\Exceptions` | `InvalidConfigException`, `ConfigNotFoundException`, `MissingPackageException` |
 | `Touch\Plugin\Twig` | `TwigProvider`, `EngineTemplate` |
 | `Touch\Plugin\Eloquent` | `EloquentProvider` |
-| `Touch\Plugin\Session` | `SessionProvider`, `CsrfMiddleware`, `CsrfToken` |
+| `Touch\Plugin\Session` | `SessionProvider`, `CsrfMiddleware`, `CsrfToken`, `FormMiddleware`, `PreviousForm` |
 | `Touch\Plugin\Whoops` | `WhoopsProvider` |
 | `Touch\Plugin\Clockwork` | `ClockworkProvider` |
 

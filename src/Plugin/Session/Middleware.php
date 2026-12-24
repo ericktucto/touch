@@ -16,12 +16,15 @@ use Psr\Http\Server\RequestHandlerInterface;
 
 /**
  * Adds the session and the flash messages to each request, with Mezzio's two middleware. A request that uses the
- * session also ages the flash messages, whether it reads them or not. It also gives each request its CsrfToken.
+ * session also ages the flash messages, whether it reads them or not. It also gives each request its CsrfToken and its
+ * PreviousForm, which has flash messages of its own, so that the form is not among the ones of the application.
  *
  * @internal
  */
 final class Middleware implements MiddlewareInterface
 {
+    private const string FORM_SESSION_KEY = '_touch_form';
+
     /** @var array<int, PhpSessionPersistence> by the value of `cookie_secure`: Mezzio's keeps nothing of a request */
     private array $mezzio = [];
 
@@ -48,11 +51,17 @@ final class Middleware implements MiddlewareInterface
         $flash = new FlashMessageMiddleware(LazyFlashMessages::class, attributeKey: FlashMessagesInterface::class);
 
         // Runs inside FlashMessageMiddleware and SessionMiddleware: around the route, before the session is saved.
-        $route = new class ($persistence, $this->holder, $handler) implements RequestHandlerInterface {
+        $route = new class (
+            $persistence,
+            $this->holder,
+            $handler,
+            self::FORM_SESSION_KEY,
+        ) implements RequestHandlerInterface {
             public function __construct(
                 private readonly Persistence $persistence,
                 private readonly CsrfTokenHolder $holder,
                 private readonly RequestHandlerInterface $handler,
+                private readonly string $formSessionKey,
             ) {}
 
             #[\Override]
@@ -62,15 +71,24 @@ final class Middleware implements MiddlewareInterface
                 /** @var SessionInterface $session */
                 $session = $request->getAttribute(SessionInterface::class);
                 $token = new CsrfToken($session);
+                $form = LazyFlashMessages::createFromSession($session, $this->formSessionKey);
                 $previous = $this->holder->swap($token);
                 try {
-                    $response = $this->handler->handle($request->withAttribute(CsrfToken::class, $token));
+                    $response = $this->handler->handle(
+                        $request
+                            ->withAttribute(CsrfToken::class, $token)
+                            ->withAttribute(PreviousForm::class, new PreviousForm($form)),
+                    );
                 } finally {
                     $this->holder->swap($previous);
                 }
                 $token->forgetIfRegenerated();
-                if ($this->persistence->isUsed() && $messages instanceof LazyFlashMessages) {
-                    $messages->load();
+                if ($this->persistence->isUsed()) {
+                    foreach ([$messages, $form] as $flash) {
+                        if ($flash instanceof LazyFlashMessages) {
+                            $flash->load();
+                        }
+                    }
                 }
                 return $response;
             }
