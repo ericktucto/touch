@@ -16,7 +16,7 @@ use Mezzio\Flash\FlashMessagesInterface;
  */
 final class PreviousForm
 {
-    private const string FLASH_KEY = 'form';
+    private const string FLASH_KEY = SessionKeys::PREVIOUS_FORM;
 
     /** @var array{errors: array<string, list<string>>, input: array<array-key, mixed>}|null */
     private ?array $form = null;

@@ -7,7 +7,9 @@
  * order of the two providers) it has the Twig plugin too, and with TOUCH_SESSION_ERROR_PAGES as well Twig draws the
  * errors with the page of csrf-error-views, which uses the CSRF functions. With TOUCH_SESSION_CLOCKWORK (`before` or
  * `after`, the order of Clockwork's provider and the sessions one) it has the Clockwork plugin with debug on, and
- * saves what it records in the directory of TOUCH_SESSION_CLOCKWORK_DIR.
+ * saves what it records in the directory of TOUCH_SESSION_CLOCKWORK_DIR. With TOUCH_SESSION_REPORTS (a file) it
+ * listens to SessionReporter and appends each report to that file, a JSON line each. A request with the
+ * X-Test-Write-Fails header opens its session but cannot write it.
  */
 
 use Mezzio\Flash\FlashMessagesInterface;
@@ -22,6 +24,8 @@ use Touch\Plugin\Session\CsrfToken;
 use Touch\Plugin\Session\FormMiddleware;
 use Touch\Plugin\Session\PreviousForm;
 use Touch\Plugin\Session\SessionProvider;
+use Touch\Plugin\Session\SessionReport;
+use Touch\Plugin\Session\SessionReporter;
 use Touch\Plugin\Twig\EngineTemplate;
 use Touch\Plugin\Twig\TwigProvider;
 
@@ -32,6 +36,14 @@ if (isset($_SERVER['HTTP_X_TEST_HTTPS'])) {
     $_SERVER['HTTPS'] = 'on';
 }
 ini_set('session.save_path', (string) getenv('TOUCH_SESSION_DIR'));
+if (isset($_SERVER['HTTP_X_TEST_WRITE_FAILS'])) {
+    session_set_save_handler(new class extends SessionHandler {
+        public function write(string $id, string $data): bool
+        {
+            return false;
+        }
+    });
+}
 
 $errorPages = (string) getenv('TOUCH_SESSION_ERROR_PAGES') !== '';
 $clockwork = (string) getenv('TOUCH_SESSION_CLOCKWORK');
@@ -54,6 +66,12 @@ if ($clockwork !== '') {
 }
 $kernel->addProvider(...$providers);
 $app = Application::create($kernel);
+$reports = (string) getenv('TOUCH_SESSION_REPORTS');
+if ($reports !== '') {
+    $app->getContainer()->get(SessionReporter::class)->listen(function (SessionReport $report) use ($reports): void {
+        file_put_contents($reports, json_encode($report, JSON_THROW_ON_ERROR) . "\n", FILE_APPEND);
+    });
+}
 
 $session = fn(Request $request): SessionInterface => $request->getAttribute(SessionInterface::class);
 $flash = fn(Request $request): FlashMessagesInterface => $request->getAttribute(FlashMessagesInterface::class);
@@ -69,6 +87,17 @@ $app->route()->post('/login', function (Request $request) use ($session) {
     $session($request)->regenerate();
     $session($request)->set('user', 'erick');
     return ['ok' => true];
+});
+$app->route()->post('/sign-in', function (Request $request) use ($session, $flash) {
+    $session($request)->regenerate();
+    $session($request)->set('user_id', 7);
+    $flash($request)->flash('notice', 'Welcome');
+    return ['ok' => true];
+});
+$app->route()->get('/write-then-throw', function (Request $request) use ($session, $flash) {
+    $session($request)->set('user', 'other');
+    $flash($request)->flash('notice', 'Never read');
+    throw new RuntimeException('The route failed');
 });
 $app->route()->post('/logout', function (Request $request) use ($session) {
     $session($request)->clear();

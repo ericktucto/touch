@@ -23,6 +23,8 @@ use Touch\Plugin\Clockwork\ClockworkProvider;
 use Touch\Plugin\Eloquent\EloquentProvider;
 use Touch\Plugin\Session\FormMiddleware;
 use Touch\Plugin\Session\SessionProvider;
+use Touch\Plugin\Session\SessionReport;
+use Touch\Plugin\Session\SessionReporter;
 use Touch\Plugin\Twig\EngineTemplate;
 use Touch\Plugin\Twig\TwigProvider;
 use Touch\Plugin\Whoops\WhoopsProvider;
@@ -227,6 +229,22 @@ class CompiledContainerTest extends TestCase
         $response = $app->handle(new ServerRequest('GET', '/api'));
 
         $this->assertSame('{"session":true}', (string) $response->getBody());
+    }
+
+    #[Test]
+    public function session_reports_reach_their_listeners(): void
+    {
+        $app = $this->app('production', new SessionProvider());
+        $reports = [];
+        $reporter = $app->getContainer()->get(SessionReporter::class);
+        $reporter->listen(function (SessionReport $report) use (&$reports): void {
+            $reports[] = $report;
+        });
+        $app->route()->get('/api', fn() => ['ok' => true]);
+
+        $app->handle(new ServerRequest('GET', '/api'));
+
+        $this->assertEquals([new SessionReport()], $reports);
     }
 
     #[Test]

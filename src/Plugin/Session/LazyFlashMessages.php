@@ -34,6 +34,16 @@ final class LazyFlashMessages implements FlashMessagesInterface
         $this->messages();
     }
 
+    /**
+     * The messages of this request, or none if nothing created them: unlike getFlashes(), it does not open the session.
+     *
+     * @return array<array-key, mixed>
+     */
+    public function loadedFlashes(): array
+    {
+        return $this->messages?->getFlashes() ?? [];
+    }
+
     #[\Override]
     public function flash(string $key, $value, int $hops = 1): void
     {

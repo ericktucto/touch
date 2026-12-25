@@ -52,15 +52,18 @@ punta a punta en el servidor embebido de PHP.
    `ClockworkProvider` lo usa con su middleware, que así mide también la sesión.
 2. **El plugin de sesiones no conoce Clockwork** (decisión 3 de la Fase 2). Expone un punto `@internal` donde Clockwork
    se suscribe: al terminar cada petición recibe un resumen con la sesión ya guardada. Lleva los datos al empezar y al
-   final sin las claves internas, el id, si se abrió, se regeneró o se guardó (no, si la petición lanzó), los mensajes
-   flash y el formulario. Sin suscriptor no hace nada: ni copia los datos ni lee el flash.
+   final sin las claves internas, el id, si se abrió, se regeneró o no se pudo guardar, los mensajes flash y el
+   formulario. Sin suscriptor no hace nada: ni copia los datos ni lee el flash. Una ruta que lanza no impide guardar:
+   el router la convierte en un `500` dentro del middleware de sesiones, que guarda lo que haya, como Laravel y
+   Symfony. Solo se pierde lo de una sesión que no se pudo abrir o guardar.
 3. **No abre la sesión.** Si la ruta no la usó, el panel dice que no se abrió; Clockwork no la lee por su cuenta.
    Reemplaza lo que el `PhpDataSource` de Clockwork lee de `$_SESSION`, que en un proceso de larga vida puede ser el de
    la petición anterior.
 4. **Cada cosa en su sitio.** La sección "Session" de la pestaña Request muestra solo los datos de la aplicación al
    final de la petición, sin las claves internas de Mezzio y Touch (los flash, `_csrf_token` y `_touch_form`). Una
    pestaña propia, "Session", lleva:
-   - El estado: abierta, id completo, regenerada, guardada y `non_locking`.
+   - El estado: abierta, id completo, regenerada, guardada (o sin nada que guardar, o no guardada por un fallo) y
+     `non_locking`.
    - Los cambios de la petición: `+` añadida, `~` cambiada (antes y después) y `-` borrada.
    - Los mensajes flash de esta petición y los que quedan para la siguiente.
    - El formulario anterior (errores y valores) y el que queda para la siguiente.
@@ -80,11 +83,11 @@ nada rompe compatibilidad.
       cerca de la ruta. Tests: el orden de los wrappers con y sin `outermost`; de punta a punta, con `SessionProvider`
       antes y después, Clockwork registra el `500` de una sesión que no se pudo guardar. README: `outermost` en la
       sección de `wrap()`.
-- [ ] 2. Plugin de sesiones (decisiones 2 y 3), sin Clockwork: el punto de suscripción y el resumen. Los datos al
+- [x] 2. Plugin de sesiones (decisiones 2 y 3), sin Clockwork: el punto de suscripción y el resumen. Los datos al
       empezar se copian cuando Mezzio abre la sesión (`Persistence::initializeSessionFromRequest()`), y el resto
       después de guardarla: el id nuevo si se regeneró, los flash ya envejecidos y el formulario. Tests: un login, una
-      ruta sin sesión (no la abre ni lee el flash), un logout que la vacía, una petición que lanza (no se guardó),
-      `non_locking`, sin suscriptor no copia nada, y el contenedor compilado.
+      ruta sin sesión (no la abre ni lee el flash), un logout que la vacía, una ruta que lanza (se guarda igual), una
+      sesión que no se pudo guardar, `non_locking`, sin suscriptor no copia nada, y el contenedor compilado.
 - [ ] 3. Clockwork (decisiones 3 a 5): un data source de sesiones que `ClockworkProvider` engancha en `boot()` si el
       plugin de sesiones está en el contenedor, como Twig y Eloquent, y que olvida el resumen tras cada petición
       (procesos de larga vida). Tests de punta a punta leyendo `/__clockwork/{id}`, con los dos órdenes de providers: un

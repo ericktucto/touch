@@ -4,6 +4,7 @@ namespace Touch\Plugin\Session;
 
 use Closure;
 use Dflydev\FigCookies\FigRequestCookies;
+use Dflydev\FigCookies\FigResponseCookies;
 use LogicException;
 use Mezzio\Session\Ext\PhpSessionPersistence;
 use Mezzio\Session\InitializePersistenceIdInterface;
@@ -18,7 +19,8 @@ use RuntimeException;
 
 /**
  * Mezzio's PhpSessionPersistence with fixes for what mezzio-session-ext 1.22 gets wrong. It serves one request: it
- * remembers whether the session was used.
+ * remembers whether the session was used and, for SessionReport, what it had at first, whether opening it failed and
+ * the id it was saved with.
  *
  * @internal
  */
@@ -28,12 +30,20 @@ final class Persistence implements InitializePersistenceIdInterface, SessionPers
 
     private bool $used = false;
 
+    private bool $openFailed = false;
+
+    /** @var array<string, mixed>|null */
+    private ?array $initialData = null;
+
+    private ?string $savedId = null;
+
     public function __construct(
         private readonly PhpSessionPersistence $persistence,
         private readonly string $cookieName,
         private readonly bool $nonLocking,
         string $cacheLimiter,
         int $cacheExpire,
+        private readonly bool $reporting = false,
     ) {
         // the properties of the trait
         $this->cacheLimiter = $cacheLimiter;
@@ -46,9 +56,36 @@ final class Persistence implements InitializePersistenceIdInterface, SessionPers
         return $this->used;
     }
 
+    /**
+     * A copy of the data of the session as it was opened, or null if it was not opened or nothing is reported.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function initialData(): ?array
+    {
+        return $this->initialData;
+    }
+
+    /**
+     * The id the client has after a response whose session was saved without errors, `''` if it has none. Null if the
+     * session was not opened or not saved, or nothing is reported.
+     */
+    public function savedId(): ?string
+    {
+        return $this->savedId;
+    }
+
+    /** True if the last attempt to open the session threw. */
+    public function openFailed(): bool
+    {
+        return $this->openFailed;
+    }
+
     #[\Override]
     public function initializeSessionFromRequest(ServerRequestInterface $request): SessionInterface
     {
+        // Until it is open: any of the steps below may throw.
+        $this->openFailed = true;
         if ($this->hasSessionCookie($request)) {
             $this->assertNoOutput();
         }
@@ -63,6 +100,10 @@ final class Persistence implements InitializePersistenceIdInterface, SessionPers
             return $this->replaceUnknownId($session);
         });
         $this->used = true;
+        $this->openFailed = false;
+        if ($this->reporting) {
+            $this->initialData = $session->toArray();
+        }
 
         return $session;
     }
@@ -98,6 +139,9 @@ final class Persistence implements InitializePersistenceIdInterface, SessionPers
             if (session_status() === PHP_SESSION_ACTIVE) {
                 $this->guard('saved', session_write_close(...));
             }
+            if ($this->reporting && $this->used) {
+                $this->savedId = $this->id($session);
+            }
             // Mezzio only sends the cache headers with the cookie, but a page that reads the session depends on who
             // asks for it, so a shared cache must not keep it (PHP's own sessions always send them).
             return $this->used ? $this->addCacheHeadersToResponse($response) : $response;
@@ -106,7 +150,7 @@ final class Persistence implements InitializePersistenceIdInterface, SessionPers
         $this->assertNoOutput();
 
         try {
-            return $this->guard('saved', function () use ($session, $response): ResponseInterface {
+            $saved = $this->guard('saved', function () use ($session, $response): ResponseInterface {
                 // With non_locking the session is closed, and Mezzio only destroys an active one: the id from before
                 // a login or a logout would keep its data.
                 $id = $this->id($session);
@@ -116,6 +160,10 @@ final class Persistence implements InitializePersistenceIdInterface, SessionPers
                 }
                 return $this->persistence->persistSession($session, $response);
             });
+            if ($this->reporting) {
+                $this->savedId = $this->cookieId($saved);
+            }
+            return $saved;
         } finally {
             // Mezzio turns strict mode off to start a regenerated session, and it stays off.
             if (ini_get('session.use_strict_mode') !== '1') {
@@ -160,6 +208,18 @@ final class Persistence implements InitializePersistenceIdInterface, SessionPers
     private function id(SessionInterface $session): string
     {
         return $session instanceof SessionIdentifierAwareInterface ? $session->getId() : '';
+    }
+
+    /**
+     * The id of the session cookie of the response: Mezzio makes the new one while it saves, and the session keeps the
+     * old one. session_id() would not do: in a process that serves many requests it may be the one of another.
+     */
+    private function cookieId(ResponseInterface $response): string
+    {
+        $cookie = FigResponseCookies::get($response, $this->cookieName);
+
+        // delete_cookie_on_empty_session sends it expired: the client is left with none.
+        return $cookie->getMaxAge() < 0 ? '' : (string) $cookie->getValue();
     }
 
     private function open(string $id): void

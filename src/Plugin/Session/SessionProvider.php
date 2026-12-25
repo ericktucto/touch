@@ -75,6 +75,7 @@ final class SessionProvider extends AbstractServiceProvider
         $builder->addDefinitions([
             Middleware::class => autowire()->constructorParameter('options', $options),
             RequestHolder::class => autowire(),
+            SessionReporter::class => autowire(),
         ]);
         // Twig is optional, and FormExtension extends one of its classes. TwigProvider adds these extensions to the
         // environment when it builds it, whatever the order of the providers.

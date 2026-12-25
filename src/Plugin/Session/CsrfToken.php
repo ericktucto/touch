@@ -13,7 +13,7 @@ use Mezzio\Session\SessionInterface;
  */
 final class CsrfToken
 {
-    private const string SESSION_KEY = '_csrf_token';
+    private const string SESSION_KEY = SessionKeys::CSRF_TOKEN;
 
     private bool $generated = false;
 
