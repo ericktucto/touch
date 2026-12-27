@@ -27,72 +27,10 @@ Sirve a tres propósitos a la vez, y cada decisión debe respetar los tres:
 Primera estable publicada como `v1.1.0`; después, `v1.1.1` (contenedor compilado de PHP-DI), `v1.2.0` (psalm a
 nivel 3, `with*()` de `Request` que devuelven `Request` y la clave `definitions` con el contenedor compilado) y la
 Fase 4 como `v1.3.0` (errores en HTML, sesiones y CSRF), `v1.3.1` (Twig 3.32.1 como mínimo), `v1.3.2` (funciones
-CSRF de Twig sin token) y la Fase 5 como `v1.4.0` (volver al formulario con los errores).
+CSRF de Twig sin token), la Fase 5 como `v1.4.0` (volver al formulario con los errores) y `v1.5.0` (las sesiones en
+Clockwork y `Router::wrap(outermost: true)`).
 Desde `v1.1.0` Touch sigue SemVer (sección "Public API and versioning" del README): un cambio que rompa la API
-pública espera a una 2.0. Siguiente: las sesiones en Clockwork como `v1.5.0`, planificadas abajo; el resto está en
-"Más adelante".
-
-## `v1.5.0`: las sesiones en Clockwork
-
-**Objetivo:** que el panel de Clockwork muestre la sesión de cada petición tal como quedó, qué cambió, sus mensajes
-flash y el formulario de la Fase 5, en cualquier orden de los providers.
-
-**Terminado cuando:** con `ClockworkProvider` y `SessionProvider` registrados en cualquier orden, el panel de un login
-muestre los datos de la sesión al final de la petición, `user_id` como añadido, la sesión regenerada con su id nuevo y
-el mensaje flash para la petición siguiente; una ruta que no usa la sesión no la abra y salga como no abierta; sin
-Clockwork o sin `debug`, el plugin de sesiones no haga trabajo de más; y `composer check` siga en verde, con tests de
-punta a punta en el servidor embebido de PHP.
-
-#### Decisiones
-
-1. **Clockwork envuelve por fuera de todo.** Hoy lo que ve depende del orden de los providers (`wrap()` pone el primero
-   por fuera). Con `SessionProvider` antes, Clockwork guarda la petición antes de que se guarde la sesión: la ve como
-   estaba al empezar, y si guardarla falla registra un `200` en vez del `500` (comprobado). `Router::wrap()` acepta
-   `outermost: true`, que lo pone por fuera de los que ya están; es un parámetro opcional, así que no rompe nada.
-   `ClockworkProvider` lo usa con su middleware, que así mide también la sesión.
-2. **El plugin de sesiones no conoce Clockwork** (decisión 3 de la Fase 2). Expone un punto `@internal` donde Clockwork
-   se suscribe: al terminar cada petición recibe un resumen con la sesión ya guardada. Lleva los datos al empezar y al
-   final sin las claves internas, el id, si se abrió, se regeneró o no se pudo guardar, los mensajes flash y el
-   formulario. Sin suscriptor no hace nada: ni copia los datos ni lee el flash. Una ruta que lanza no impide guardar:
-   el router la convierte en un `500` dentro del middleware de sesiones, que guarda lo que haya, como Laravel y
-   Symfony. Solo se pierde lo de una sesión que no se pudo abrir o guardar.
-3. **No abre la sesión.** Si la ruta no la usó, el panel dice que no se abrió; Clockwork no la lee por su cuenta.
-   Reemplaza lo que el `PhpDataSource` de Clockwork lee de `$_SESSION`, que en un proceso de larga vida puede ser el de
-   la petición anterior.
-4. **Cada cosa en su sitio.** La sección "Session" de la pestaña Request muestra solo los datos de la aplicación al
-   final de la petición, sin las claves internas de Mezzio y Touch (los flash, `_csrf_token` y `_touch_form`). Una
-   pestaña propia, "Session", lleva:
-   - El estado: abierta, id completo, regenerada, guardada (o sin nada que guardar, o no guardada por un fallo) y
-     `non_locking`.
-   - Los cambios de la petición: `+` añadida, `~` cambiada (antes y después) y `-` borrada.
-   - Los mensajes flash de esta petición y los que quedan para la siguiente.
-   - El formulario anterior (errores y valores) y el que queda para la siguiente.
-5. **El id va completo.** Clockwork solo se activa con `debug`, que no va en producción, y su sección Cookies ya lo
-   muestra. Las claves con `pass` se ocultan como hace Clockwork, pero sin distinguir mayúsculas y en cualquier nivel.
-   El token CSRF no se muestra.
-
-Fuera: mostrar el token CSRF, las sesiones que no son del plugin de Touch y la caché PSR-6 (está en "Más adelante").
-
-#### Pasos
-
-Cada paso es un commit con `composer check` en verde. Versión: `v1.5.0`, porque `Router::wrap()` gana un parámetro y
-nada rompe compatibilidad.
-
-- [x] 1. Núcleo y Clockwork (decisión 1): `Router::wrap($middleware, outermost: true)`. Con dos, el último que se
-      añade queda por fuera. El middleware de Clockwork lo usa; `ApplicationDataSource` sigue con `wrap()` normal,
-      cerca de la ruta. Tests: el orden de los wrappers con y sin `outermost`; de punta a punta, con `SessionProvider`
-      antes y después, Clockwork registra el `500` de una sesión que no se pudo guardar. README: `outermost` en la
-      sección de `wrap()`.
-- [x] 2. Plugin de sesiones (decisiones 2 y 3), sin Clockwork: el punto de suscripción y el resumen. Los datos al
-      empezar se copian cuando Mezzio abre la sesión (`Persistence::initializeSessionFromRequest()`), y el resto
-      después de guardarla: el id nuevo si se regeneró, los flash ya envejecidos y el formulario. Tests: un login, una
-      ruta sin sesión (no la abre ni lee el flash), un logout que la vacía, una ruta que lanza (se guarda igual), una
-      sesión que no se pudo guardar, `non_locking`, sin suscriptor no copia nada, y el contenedor compilado.
-- [x] 3. Clockwork (decisiones 3 a 5): un data source de sesiones que `ClockworkProvider` engancha en `boot()` si el
-      plugin de sesiones está en el contenedor, como Twig y Eloquent, y que olvida el resumen tras cada petición
-      (procesos de larga vida). Tests de punta a punta leyendo `/__clockwork/{id}`, con los dos órdenes de providers: un
-      login, una ruta sin sesión, los cambios, los flash, el formulario y una contraseña oculta. README (sección
-      Clockwork) y publicar `v1.5.0`.
+pública espera a una 2.0. Lo pendiente está en "Más adelante".
 
 ## Más adelante
 
@@ -544,3 +482,69 @@ ruta con nombre, el mensaje opcional de `ValidationException` (`detail`) y los f
       Publicar `v1.4.0`.
 
 Publicada en Packagist como `v1.4.0`.
+
+### `v1.5.0`: las sesiones en Clockwork
+
+**Objetivo:** que el panel de Clockwork muestre la sesión de cada petición tal como quedó, qué cambió, sus mensajes
+flash y el formulario de la Fase 5, en cualquier orden de los providers.
+
+**Terminado cuando:** con `ClockworkProvider` y `SessionProvider` registrados en cualquier orden, el panel de un login
+muestre los datos de la sesión al final de la petición, `user_id` como añadido, la sesión regenerada con su id nuevo y
+el mensaje flash para la petición siguiente; una ruta que no usa la sesión no la abra y salga como no abierta; sin
+Clockwork o sin `debug`, el plugin de sesiones no haga trabajo de más; y `composer check` siga en verde, con tests de
+punta a punta en el servidor embebido de PHP.
+
+#### Decisiones
+
+1. **Clockwork envuelve por fuera de todo.** Hoy lo que ve depende del orden de los providers (`wrap()` pone el primero
+   por fuera). Con `SessionProvider` antes, Clockwork guarda la petición antes de que se guarde la sesión: la ve como
+   estaba al empezar, y si guardarla falla registra un `200` en vez del `500` (comprobado). `Router::wrap()` acepta
+   `outermost: true`, que lo pone por fuera de los que ya están; es un parámetro opcional, así que no rompe nada.
+   `ClockworkProvider` lo usa con su middleware, que así mide también la sesión.
+2. **El plugin de sesiones no conoce Clockwork** (decisión 3 de la Fase 2). Expone un punto `@internal` donde Clockwork
+   se suscribe: al terminar cada petición recibe un resumen con la sesión ya guardada. Lleva los datos al empezar y al
+   final sin las claves internas, el id, si se abrió, se regeneró o no se pudo guardar, los mensajes flash y el
+   formulario. Sin suscriptor no hace nada: ni copia los datos ni lee el flash. Una ruta que lanza no impide guardar:
+   el router la convierte en un `500` dentro del middleware de sesiones, que guarda lo que haya, como Laravel y
+   Symfony. Solo se pierde lo de una sesión que no se pudo abrir o guardar.
+3. **No abre la sesión.** Si la ruta no la usó, el panel dice que no se abrió; Clockwork no la lee por su cuenta.
+   Reemplaza lo que el `PhpDataSource` de Clockwork lee de `$_SESSION`, que en un proceso de larga vida puede ser el de
+   la petición anterior.
+4. **Cada cosa en su sitio.** La sección "Session" de la pestaña Request muestra solo los datos de la aplicación al
+   final de la petición, sin las claves internas de Mezzio y Touch (los flash, `_csrf_token` y `_touch_form`). Una
+   pestaña propia, "Session", lleva:
+   - El estado: abierta, id completo, regenerada, guardada (o sin nada que guardar, o no guardada por un fallo) y
+     `non_locking`.
+   - Los cambios de la petición: `+` añadida, `~` cambiada (antes y después) y `-` borrada.
+   - Los mensajes flash de esta petición y los que quedan para la siguiente.
+   - El formulario anterior (errores y valores) y el que queda para la siguiente.
+5. **El id va completo.** Clockwork solo se activa con `debug`, que no va en producción, y su sección Cookies ya lo
+   muestra. Las claves con `pass` se ocultan como hace Clockwork, pero sin distinguir mayúsculas y en cualquier nivel.
+   El token CSRF no se muestra.
+
+Fuera: mostrar el token CSRF, las sesiones que no son del plugin de Touch y la caché PSR-6 (está en "Más adelante").
+
+#### Pasos
+
+Cada paso es un commit con `composer check` en verde. Versión: `v1.5.0`, porque `Router::wrap()` gana un parámetro y
+nada rompe compatibilidad.
+
+- [x] 1. Núcleo y Clockwork (decisión 1): `Router::wrap($middleware, outermost: true)`. Con dos, el último que se
+      añade queda por fuera. El middleware de Clockwork lo usa; `ApplicationDataSource` sigue con `wrap()` normal,
+      cerca de la ruta. Tests: el orden de los wrappers con y sin `outermost`; de punta a punta, con `SessionProvider`
+      antes y después, Clockwork registra el `500` de una sesión que no se pudo guardar. README: `outermost` en la
+      sección de `wrap()`.
+- [x] 2. Plugin de sesiones (decisiones 2 y 3), sin Clockwork: el punto de suscripción y el resumen. Los datos al
+      empezar se copian cuando Mezzio abre la sesión (`Persistence::initializeSessionFromRequest()`), y el resto
+      después de guardarla: el id nuevo si se regeneró, los flash ya envejecidos y el formulario. Tests: un login, una
+      ruta sin sesión (no la abre ni lee el flash), un logout que la vacía, una ruta que lanza (se guarda igual), una
+      sesión que no se pudo guardar, `non_locking`, sin suscriptor no copia nada, y el contenedor compilado.
+- [x] 3. Clockwork (decisiones 3 a 5): `SessionDataSource`, que `ClockworkProvider` engancha en `boot()` si el
+      plugin de sesiones está en el contenedor, como Twig y Eloquent, salvo con Clockwork desactivado (`enable`). Olvida
+      el resumen al resolverlo y al empezar cada petición (es también un wrapper `outermost`), para que el de una
+      petición que Clockwork no guardó no salga en la siguiente. Una sesión que no se pudo abrir sale como tal, no como
+      una ruta que no la usa. Tests de punta a punta leyendo lo que guardó Clockwork, con los dos órdenes de providers:
+      un login, la petición siguiente, una ruta sin sesión, un logout, las contraseñas ocultas, el formulario y una
+      sesión que no se pudo abrir o guardar. README (sección Clockwork) y publicar `v1.5.0`.
+
+Publicada en Packagist como `v1.5.0`.
