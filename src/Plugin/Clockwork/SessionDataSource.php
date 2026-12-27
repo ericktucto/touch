@@ -24,8 +24,6 @@ use Touch\Plugin\Session\SessionReport;
  */
 final class SessionDataSource extends DataSource implements MiddlewareInterface
 {
-    private const string HIDDEN = '*removed*';
-
     private ?SessionReport $report = null;
 
     /** The listener of SessionReporter. */
@@ -49,7 +47,7 @@ final class SessionDataSource extends DataSource implements MiddlewareInterface
 
         $before = $this->normalize($report->before);
         $after = $this->normalize($report->after);
-        $request->sessionData = $this->hidePasswords($after);
+        $request->sessionData = PasswordFilter::hide($after);
 
         // The same Request can be resolved again in a long-running process: the tab starts empty each time.
         unset($request->userData['session']);
@@ -213,7 +211,7 @@ final class SessionDataSource extends DataSource implements MiddlewareInterface
     /** A normalized value as it is shown under `$key`. */
     private function shown(int|string $key, mixed $value): mixed
     {
-        return $this->hidePasswords([$key => $value])[$key];
+        return PasswordFilter::hide([$key => $value])[$key];
     }
 
     /**
@@ -225,23 +223,5 @@ final class SessionDataSource extends DataSource implements MiddlewareInterface
     private function normalize(array $data): array
     {
         return (new Serializer())->normalizeEach($data);
-    }
-
-    /**
-     * Like Clockwork's removePasswords(), but at any level and whatever the case of the key.
-     *
-     * @param array<array-key, mixed> $data
-     * @return array<array-key, mixed>
-     */
-    private function hidePasswords(array $data): array
-    {
-        foreach ($data as $key => $value) {
-            if (stripos((string) $key, 'pass') !== false) {
-                $data[$key] = self::HIDDEN;
-            } elseif (is_array($value)) {
-                $data[$key] = $this->hidePasswords($value);
-            }
-        }
-        return $data;
     }
 }

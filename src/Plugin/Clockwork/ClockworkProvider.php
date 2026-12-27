@@ -4,6 +4,7 @@ namespace Touch\Plugin\Clockwork;
 
 use Clockwork\DataSource\DataSourceInterface;
 use Clockwork\DataSource\EloquentDataSource;
+use Clockwork\Storage\StorageInterface;
 use Clockwork\Support\Vanilla\Clockwork;
 use DI\Container;
 use DI\ContainerBuilder;
@@ -65,6 +66,7 @@ final class ClockworkProvider extends AbstractServiceProvider
 
         /** @var Clockwork $clockwork */
         $clockwork = $container->get(Clockwork::class);
+        $this->hidePasswords($clockwork);
         /** @var Router $router */
         $router = $container->get(Router::class);
         /** @var ResponseFactoryInterface $responses */
@@ -96,6 +98,16 @@ final class ClockworkProvider extends AbstractServiceProvider
         /** @var \Clockwork\Clockwork $inner */
         $inner = $clockwork->getClockwork();
         $inner->addDataSource($source);
+    }
+
+    /** Wraps the storage Clockwork made from its config, whatever it is: nothing is saved without going through it. */
+    private function hidePasswords(Clockwork $clockwork): void
+    {
+        /** @var \Clockwork\Clockwork $inner */
+        $inner = $clockwork->getClockwork();
+        /** @var StorageInterface $storage */
+        $storage = $inner->getStorage();
+        $inner->setStorage(new PasswordHidingStorage($storage));
     }
 
     /**
