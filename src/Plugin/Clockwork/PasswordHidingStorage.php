@@ -5,6 +5,7 @@ namespace Touch\Plugin\Clockwork;
 use Clockwork\Request\Request;
 use Clockwork\Storage\Search;
 use Clockwork\Storage\StorageInterface;
+use Touch\Http\PasswordRule;
 
 /**
  * Hides the passwords of the request data before the storage of Clockwork saves it. Clockwork only looks at the first
@@ -99,7 +100,7 @@ final class PasswordHidingStorage implements StorageInterface
         }
         if (!$this->isUrlencoded($headers)) {
             // There is no telling where a password starts or ends in it.
-            return PasswordFilter::isPassword($body) ? PasswordFilter::HIDDEN : $body;
+            return PasswordRule::matches($body) ? PasswordFilter::HIDDEN : $body;
         }
         $data = [];
         // Silenced: past max_input_vars it warns and drops the rest, and PHP has already warned about this request.
@@ -136,7 +137,7 @@ final class PasswordHidingStorage implements StorageInterface
         $pairs = [];
         foreach (explode('&', $query) as $pair) {
             $parts = explode('=', $pair, 2);
-            $hidden = count($parts) === 2 && PasswordFilter::isPassword(urldecode($parts[0]));
+            $hidden = count($parts) === 2 && PasswordRule::matches(urldecode($parts[0]));
             $pairs[] = $hidden ? $parts[0] . '=' . PasswordFilter::HIDDEN : $pair;
         }
         return substr($address, 0, $start + 1) . implode('&', $pairs);

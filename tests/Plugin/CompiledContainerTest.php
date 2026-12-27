@@ -219,6 +219,24 @@ class CompiledContainerTest extends TestCase
     }
 
     #[Test]
+    public function whoops_draws_the_500_of_a_route(): void
+    {
+        $app = $this->app('testing-debug', new WhoopsProvider());
+        try {
+            $app->route()->get('/boom', function (): never {
+                throw new \RuntimeException('SQLSTATE broken');
+            });
+
+            $response = $app->handle(new ServerRequest('GET', '/boom', ['Accept' => 'text/html']));
+
+            $this->assertSame(500, $response->getStatusCode());
+            $this->assertStringContainsString('Whoops! There was an error.', (string) $response->getBody());
+        } finally {
+            $app->getContainer()->get(Run::class)->unregister();
+        }
+    }
+
+    #[Test]
     public function sessions_reach_the_routes(): void
     {
         $app = $this->app('production', new SessionProvider(['persistence' => ['ext' => ['non_locking' => true]]]));

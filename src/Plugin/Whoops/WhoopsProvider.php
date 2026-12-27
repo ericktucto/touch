@@ -5,13 +5,15 @@ namespace Touch\Plugin\Whoops;
 use DI\ContainerBuilder;
 use Psr\Container\ContainerInterface;
 use Touch\Core\Contracts\AbstractServiceProvider;
-use Whoops\Handler\PrettyPageHandler;
+use Touch\Http\DebugErrorPage;
 use Whoops\Run;
 
+use function DI\autowire;
 use function DI\factory;
 
 /**
- * Whoops error pages. It only activates when the `debug` config key is true.
+ * Whoops error pages, also for the 500s of the routes, with the passwords hidden. It only activates when the `debug`
+ * config key is true; then PHP warnings and notices are exceptions, but deprecations are not.
  *
  * @api
  */
@@ -20,13 +22,14 @@ final class WhoopsProvider extends AbstractServiceProvider
     #[\Override]
     public function register(ContainerBuilder $builder): void
     {
-        // Lazy definition: nothing from filp/whoops is loaded until boot() runs with debug on.
+        // Lazy definitions: nothing from filp/whoops is loaded until boot() runs with debug on, or a page is drawn.
         $builder->addDefinitions([
             Run::class => factory(function (): Run {
-                $run = new Run();
-                $run->pushHandler(new PrettyPageHandler());
+                $run = new Run(new DeprecationSkippingSystem());
+                $run->pushHandler(new PasswordHidingPageHandler());
                 return $run;
             }),
+            DebugErrorPage::class => autowire(WhoopsErrorPage::class),
         ]);
     }
 

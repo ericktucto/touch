@@ -176,8 +176,10 @@ The page is used only when the client prefers HTML: its `Accept` header names `t
   message or trace: they are in `$problem['exception']` only on a `500` with `debug`, as in the JSON.
 - Escape everything you print: the messages can hold any text, also from the client.
 
-Once a renderer is registered, every error answer (HTML or JSON) carries `Vary: Accept`, so that caches keep both
-apart. If the renderer throws, the error is answered as `application/problem+json` and the failure is logged.
+An error answer whose format depends on `Accept` carries `Vary: Accept`, so that caches keep both apart: every one
+once a renderer is registered and, with `debug` and [Whoops](#whoops), the `500`s even without one. With both, a browser
+gets the page of Whoops on a `500` instead of yours. If the renderer throws, the error is answered as
+`application/problem+json` and the failure is logged.
 
 ### Logging
 Every `500` is logged, with or without `debug`; `4xx` errors are not, but an [HTML error page](#html-error-pages) that
@@ -303,7 +305,38 @@ $app = Application::create($kernel);
 It is only activated when `debug` is `true` (by default, only with `env: local`); otherwise Whoops is never
 registered and the package is not needed, so a `composer install --no-dev` deploy keeps working with the provider in
 place. When active, the `Whoops\Run` instance is available in the container as `Whoops\Run::class`, so you can add
-your own handlers to it.
+your own handlers to it. It handles the errors inside and outside the routes, so your handlers see both.
+
+With `debug`, this is what a client gets:
+
+| Error | Client | Response |
+|---|---|---|
+| `500` of a route | A browser (see [HTML error pages](#html-error-pages)) | The Whoops page |
+| `500` of a route | curl, `fetch()` and other clients | problem+json with the `exception` member |
+| `404`, `405`, `422` and other HTTP exceptions | Any | As without Whoops: your error page or problem+json |
+
+Without `debug`, every error is answered as without Whoops. On a `500` with `debug`, the Whoops page takes the place of
+your [HTML error page](#html-error-pages), the one of Twig included: to see your own `500` page while developing, set
+`debug: false`. If Whoops cannot draw its page, the error is answered as without it and the failure is logged.
+
+With `debug`, a PHP warning or notice is turned into an exception, so in a route it is a `500`. A deprecation is not:
+PHP handles it as usual, logging it if `log_errors` is on, and the route goes on. Without `debug`, none of the three
+stops the route, and PHP logs them according to its settings.
+
+The page lists the superglobals of the request and the environment with the passwords hidden: every value whose name
+contains `pass`, in any case. An array with one of those names at any level (such as `user[password]`) is hidden as a
+whole. In `$_SERVER`, so are a value with such a parameter (the query string or the `Cookie` header, for instance) and a
+`Basic` `Authorization` header. A `PrettyPageHandler` that you push to the `Run` replaces the one of Touch and hides
+none of this.
+
+This is not a filter of everything on the page: the exception message is shown as it is, and so are the arguments of the
+stack frames, which Whoops lists when `symfony/var-dumper` is installed and PHP keeps them
+(`zend.exception_ignore_args=Off`). Mark a parameter with PHP's `#[\SensitiveParameter]` attribute to leave its value
+out of the trace:
+
+```php
+function login(string $user, #[\SensitiveParameter] string $password): void { /* ... */ }
+```
 
 ### Twig
 HTML templates. Install the package and add the provider before `Application::create()`:
