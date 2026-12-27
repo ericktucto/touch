@@ -28,7 +28,8 @@ Primera estable publicada como `v1.1.0`; después, `v1.1.1` (contenedor compilad
 nivel 3, `with*()` de `Request` que devuelven `Request` y la clave `definitions` con el contenedor compilado) y la
 Fase 4 como `v1.3.0` (errores en HTML, sesiones y CSRF), `v1.3.1` (Twig 3.32.1 como mínimo), `v1.3.2` (funciones
 CSRF de Twig sin token), la Fase 5 como `v1.4.0` (volver al formulario con los errores), `v1.5.0` (las sesiones en
-Clockwork y `Router::wrap(outermost: true)`) y `v1.5.1` (contraseñas ocultas en lo que guarda Clockwork).
+Clockwork y `Router::wrap(outermost: true)`), `v1.5.1` (contraseñas ocultas en lo que guarda Clockwork) y `v1.6.0`
+(Whoops dentro del router).
 Desde `v1.1.0` Touch sigue SemVer (sección "Public API and versioning" del README): un cambio que rompa la API
 pública espera a una 2.0. Lo pendiente está en "Más adelante".
 
@@ -46,9 +47,6 @@ Sin fase asignada, de mayor a menor prioridad.
       privado de seguridad en vez de en issues públicas.
 
 ### Prioridad baja
-
-- [ ] Whoops dentro del router (quedó fuera de la Fase 4): hoy solo ve los errores de fuera del router (arranque,
-      emisión); los de las rutas los responde `ThrowableHandler`, en JSON o como página de error.
 
 - [ ] Guardar la sesión en una caché PSR-6 con `mezzio/mezzio-session-cache`, como opción de `SessionProvider` (quedó
       fuera de la Fase 4).
@@ -561,3 +559,70 @@ Publicada en Packagist como `v1.5.0`.
       POST y PUT, JSON anidado, sin `Content-Type`, multipart mal formado y texto.
 
 Publicada en Packagist como `v1.5.1`.
+
+### `v1.6.0`: Whoops dentro del router
+
+**Objetivo:** que con `WhoopsProvider` y `debug` un `500` de una ruta se vea en el navegador con la página de Whoops
+(traza navegable, código y datos de la petición), sin cambiar lo que reciben la API ni las páginas que diseña la
+aplicación.
+
+**Terminado cuando:** con `debug` y `WhoopsProvider`, un navegador vea la página de Whoops en un `500` de una ruta, con
+o sin `TwigProvider(errorPages: true)`; un `fetch()` o curl sigan recibiendo problem+json con el miembro `exception`;
+un `404`, `403`, `405` o `422` salgan como hoy (la página de Twig o JSON); sin `debug`, o sin Whoops, todo responda
+igual que en `v1.5.1`; las claves con `pass` no se vean en la página de Whoops; y `composer check` siga en verde, con
+tests de punta a punta en el servidor embebido de PHP.
+
+#### Decisiones
+
+1. **Solo los `500`.** Son los bugs. Los `404`, `403` (CSRF), `405` y `422` son respuestas que diseña la aplicación y
+   en desarrollo se ven como las verá el usuario: su página de Twig o la redirección del formulario.
+2. **Whoops gana a la página de Twig en los `500` con `debug`.** La página de Touch muestra la traza como texto;
+   Whoops, navegable. Twig sigue con los 4xx y, sin `debug`, con todo. Para ver la página `500` de la aplicación en
+   desarrollo, `debug: false`.
+3. **Los clientes JSON no cambian.** Siguen con problem+json y el miembro `exception` (decisión 1 de la Fase 3), no con
+   el JSON propio de Whoops: la API responde igual con o sin el plugin.
+4. **El núcleo no conoce Whoops.** Define una interfaz `@internal` para dibujar una excepción para el desarrollador,
+   que `ThrowableHandler` usa si está en el contenedor, solo con `debug`, en un `500` y con un cliente que prefiere
+   HTML (la misma regla de `Accept` de la decisión 1 de la Fase 4), antes que `HtmlErrorRenderer`. Si falla, se
+   registra y el error sigue su camino de siempre (la página de Twig o JSON). Es `@internal` y no `@api` para no
+   congelarla todavía; los plugins de Touch la pueden usar.
+5. **Usa el `Whoops\Run` del contenedor**, el mismo que maneja los errores de fuera del router, para que los handlers
+   que añade la aplicación vean también los de las rutas. Mientras dibuja la página no escribe la salida, no termina
+   el proceso ni cambia el status de PHP: la página va en la respuesta PSR-7.
+6. **Las claves con `pass` no se ven en la página**, con la misma regla de Clockwork (`v1.5.1`): en `$_GET`, `$_POST`,
+   `$_COOKIE`, `$_SESSION`, `$_SERVER` y `$_ENV`, también en los errores de fuera del router. Whoops solo puede
+   ocultar claves de primer nivel, así que un array que lleva una clave con `pass` en cualquier nivel se oculta
+   entero. También los parámetros con `pass` en los valores de `$_SERVER` (la query, la URI, la cookie, el referer) y
+   un `Authorization: Basic`, que lleva la contraseña en base64 (Whoops ya oculta `PHP_AUTH_PW`, que es la misma).
+7. **Los warnings y notices se quedan como `500` con `debug`, las deprecations no, y se documenta.** Whoops, al
+   registrarse, convierte en excepción todo error de PHP, así que con `debug` un warning en una ruta es un `500`, y sin
+   `debug` solo queda en el log. Es lo que hace Symfony en `debug`, y ayuda a verlos mientras se desarrolla. Las
+   deprecations (`E_DEPRECATED`, `E_USER_DEPRECATED`) siguen el camino normal de PHP, el log, como en Symfony y
+   Laravel: con PHP 8.5, una de una librería tumbaría la página.
+
+Fuera: la página de Whoops en los 4xx, su JSON, y una ruta para ver las páginas de error de la aplicación con `debug`.
+
+#### Pasos
+
+Versión: `v1.6.0`, porque nada rompe compatibilidad y Whoops ve más errores.
+
+- [x] 1. Núcleo (decisión 4): la interfaz `Touch\Http\DebugErrorPage` y su uso en `ThrowableHandler`, con
+      `TouchStrategy` (un parámetro opcional al final) y su factory, que solo la pide al contenedor con `debug`: sin él,
+      la definición de Whoops existe pero `filp/whoops` puede no estar instalado. Lleva `Vary: Accept` siempre que la
+      respuesta dependa de `Accept`. Tests en la suite `core` con una implementación falsa: `500` con navegador y
+      `debug` (la usa), sin `debug`, con JSON, en un 4xx (no la usa), con y sin `HtmlErrorRenderer`, y una que lanza
+      (se registra y responde la de siempre).
+- [x] 2. Plugin de Whoops (decisiones 1 a 3 y 5 a 7): `WhoopsErrorPage` dibuja con el `Run` del contenedor, que pide al
+      dibujar y no al construirse (Session y Clockwork construyen el router en su `boot()`), sin escribir la salida,
+      terminar ni cambiar el status, y lo deja como estaba en un `finally`. `PasswordHidingPageHandler` oculta las
+      claves con `pass` en una copia de sí mismo, para que en un proceso de larga vida no se acumulen. El `Run` usa un
+      `SystemFacade` propio que registra el error handler sin las deprecations, así PHP las trata como siempre, también
+      fuera del router. La regla de `pass` pasa a `Touch\Http\PasswordRule` (`@internal`), que usa también Clockwork.
+      Tests de punta a punta: un `500` en el navegador con y sin las páginas de Twig, el mismo con curl, un `404` en el
+      navegador con Twig, sin `debug`, secretos en el entorno, el `POST`, la query, la cookie y un `Authorization:
+      Basic` que no aparecen, un warning (`500`) y una deprecation (`200` y al log) en una ruta, y el contenedor
+      compilado. README (sección Whoops: qué se ve en cada caso, los warnings, las deprecations, las claves ocultas y
+      `#[\SensitiveParameter]` para los argumentos, que Whoops solo muestra con `symfony/var-dumper`). Publicar
+      `v1.6.0`.
+
+Publicada en Packagist como `v1.6.0`.
