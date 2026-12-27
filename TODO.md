@@ -88,7 +88,7 @@ nada rompe compatibilidad.
       después de guardarla: el id nuevo si se regeneró, los flash ya envejecidos y el formulario. Tests: un login, una
       ruta sin sesión (no la abre ni lee el flash), un logout que la vacía, una ruta que lanza (se guarda igual), una
       sesión que no se pudo guardar, `non_locking`, sin suscriptor no copia nada, y el contenedor compilado.
-- [ ] 3. Clockwork (decisiones 3 a 5): un data source de sesiones que `ClockworkProvider` engancha en `boot()` si el
+- [x] 3. Clockwork (decisiones 3 a 5): un data source de sesiones que `ClockworkProvider` engancha en `boot()` si el
       plugin de sesiones está en el contenedor, como Twig y Eloquent, y que olvida el resumen tras cada petición
       (procesos de larga vida). Tests de punta a punta leyendo `/__clockwork/{id}`, con los dos órdenes de providers: un
       login, una ruta sin sesión, los cambios, los flash, el formulario y una contraseña oculta. README (sección
@@ -114,6 +114,10 @@ Sin fase asignada, de mayor a menor prioridad.
 
 - [ ] Guardar la sesión en una caché PSR-6 con `mezzio/mezzio-session-cache`, como opción de `SessionProvider` (quedó
       fuera de la Fase 4).
+
+- [ ] Ocultar las contraseñas también en los datos de la petición que guarda Clockwork (POST, GET, cookies): su
+      `removePasswords()` solo mira el primer nivel y distingue mayúsculas, así que un `user[password]` o un
+      `Password` enviado queda en claro en sus archivos (visto en `v1.5.0`; la sesión ya las oculta).
 
 ### Esperan a otros proyectos
 

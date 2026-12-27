@@ -478,6 +478,14 @@ the application fails to boot until you run `composer require --dev illuminate/e
 a controller are recorded too: 404, 405 and 500 (it uses `$app->route()->wrap()`, see [Middleware](#middleware)).
 It wraps outside the other plugins, in any registration order, so it also sees what they do, such as the 500 of a
 session that could not be saved.
+
+With `SessionProvider` registered, in any order, the "Session" section of a request shows the data of your application
+as it was at the end of it, and a "Session" tab shows the state of the session (with its full id), the keys that the
+request added, changed or removed, the flash messages and the [forms](#forms). A route that does not use the session is
+shown as not opened: Clockwork does not open it. The values of the keys containing `pass` are hidden, but Clockwork
+saves everything else in its files, and the id is enough to use the session: like the rest, it only happens with
+`debug` on.
+
 Model events are not enabled by Clockwork: if you set your own dispatcher with `Model::setEventDispatcher()`, it is
 reused to also record model actions.
 

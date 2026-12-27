@@ -14,6 +14,7 @@ use Psr\Container\ContainerInterface;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Touch\Core\Contracts\AbstractServiceProvider;
 use Touch\Http\Router;
+use Touch\Plugin\Session\SessionReporter;
 use Twig\Environment;
 
 use function DI\factory;
@@ -27,7 +28,9 @@ use function DI\factory;
  * could not be saved.
  *
  * Twig views and Eloquent queries are collected only if TwigProvider / EloquentProvider are registered (and, for
- * queries, illuminate/events is installed), in any registration order.
+ * queries, illuminate/events is installed), in any registration order. The sessions too if SessionProvider is, also
+ * in any order: the session data of each request at its end, and a tab with its state, changes, flash messages and
+ * forms. With Clockwork disabled (the `enable` option), the sessions plugin is not asked for them.
  *
  * @api
  */
@@ -79,6 +82,9 @@ final class ClockworkProvider extends AbstractServiceProvider
         if (in_array(Manager::class, $known, true)) {
             $this->hookEloquent($clockwork, $container);
         }
+        if (in_array(SessionReporter::class, $known, true) && $this->collects($clockwork)) {
+            $this->hookSessions($clockwork, $router, $container);
+        }
     }
 
     /**
@@ -90,6 +96,29 @@ final class ClockworkProvider extends AbstractServiceProvider
         /** @var \Clockwork\Clockwork $inner */
         $inner = $clockwork->getClockwork();
         $inner->addDataSource($source);
+    }
+
+    /**
+     * False if Clockwork will not resolve any request. It reads the config and not isEnabled(), which with `enable`
+     * null depends on each request, and at boot would keep the one of the globals as the request of Clockwork.
+     */
+    private function collects(Clockwork $clockwork): bool
+    {
+        /** @var array<string, mixed> $config */
+        $config = $clockwork->getConfig();
+
+        return $config['enable'] === null || $config['enable'] || $config['collect_data_always'];
+    }
+
+    private function hookSessions(Clockwork $clockwork, Router $router, ContainerInterface $container): void
+    {
+        /** @var SessionReporter $reporter */
+        $reporter = $container->get(SessionReporter::class);
+        $source = new SessionDataSource();
+        $reporter->listen($source->record(...));
+        // Outside Clockwork's own middleware, so every request it can record starts without the previous report.
+        $router->wrap($source, outermost: true);
+        $this->addDataSource($clockwork, $source);
     }
 
     private function hookTwig(Clockwork $clockwork, ContainerInterface $container): void

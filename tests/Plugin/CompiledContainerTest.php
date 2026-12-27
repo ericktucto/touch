@@ -271,6 +271,19 @@ class CompiledContainerTest extends TestCase
     }
 
     #[Test]
+    public function clockwork_records_the_sessions(): void
+    {
+        $app = $this->app('testing-debug', new ClockworkProvider($this->clockworkOptions()), new SessionProvider());
+        $app->route()->get('/api', fn() => ['ok' => true]);
+
+        $response = $app->handle(new ServerRequest('GET', '/api'));
+
+        $id = $response->getHeaderLine('X-Clockwork-Id');
+        $recorded = json_decode((string) file_get_contents("{$this->storage}/{$id}.json"), true);
+        $this->assertSame('Session', $recorded['userData']['session']['__meta']['title']);
+    }
+
+    #[Test]
     #[RequiresPhpExtension('pdo_sqlite')]
     public function every_plugin_together_with_debug_on(): void
     {

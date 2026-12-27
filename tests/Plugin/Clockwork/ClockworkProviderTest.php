@@ -7,6 +7,7 @@ use GuzzleHttp\Psr7\ServerRequest;
 use Helmich\JsonAssert\JsonAssertions;
 use Illuminate\Database\Capsule\Manager;
 use Illuminate\Database\Eloquent\Model;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\Attributes\Test;
@@ -20,6 +21,8 @@ use Touch\Core\Contracts\ServiceProvider;
 use Touch\Core\Kernel;
 use Touch\Plugin\Clockwork\ClockworkProvider;
 use Touch\Plugin\Eloquent\EloquentProvider;
+use Touch\Plugin\Session\SessionProvider;
+use Touch\Plugin\Session\SessionReporter;
 use Touch\Plugin\Twig\EngineTemplate;
 use Touch\Plugin\Twig\TwigProvider;
 use Touch\Tests\Plugin\Fixtures\Clockwork\CountingController;
@@ -305,5 +308,32 @@ class ClockworkProviderTest extends TestCase
 
         $this->assertSame($dispatcher, Model::getEventDispatcher());
         $this->assertTrue($dispatcher->hasListeners(\Illuminate\Database\Events\QueryExecuted::class));
+    }
+
+    /** @return array<string, array{array<string, mixed>, bool}> */
+    public static function collectingOptions(): array
+    {
+        return [
+            'enabled' => [[], true],
+            'disabled' => [['enable' => false], false],
+            'disabled but collecting' => [['enable' => false, 'collect_data_always' => true], true],
+            'enabled by the request' => [['enable' => null], true],
+        ];
+    }
+
+    /** @param array<string, mixed> $options */
+    #[Test]
+    #[DataProvider('collectingOptions')]
+    public function asks_for_the_sessions_only_if_it_will_record_them(array $options, bool $listening): void
+    {
+        $kernel = new Kernel(__DIR__ . '/../Fixtures/testing-debug.yml');
+        $kernel->addProvider(
+            new SessionProvider(),
+            new ClockworkProvider(['storage_files_path' => $this->storage, 'storage_expiration' => false, ...$options]),
+        );
+
+        $app = Application::create($kernel);
+
+        $this->assertSame($listening, $app->getContainer()->get(SessionReporter::class)->isListening());
     }
 }

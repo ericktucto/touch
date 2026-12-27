@@ -94,6 +94,12 @@ $app->route()->post('/sign-in', function (Request $request) use ($session, $flas
     $flash($request)->flash('notice', 'Welcome');
     return ['ok' => true];
 });
+$app->route()->post('/secrets', function (Request $request) use ($session, $flash) {
+    $session($request)->set('user', ['name' => 'ana', 'Password' => 'hunter2']);
+    $session($request)->set('passphrase', 'correct-horse');
+    $flash($request)->flash('new_password', 'swordfish');
+    return ['ok' => true];
+});
 $app->route()->get('/write-then-throw', function (Request $request) use ($session, $flash) {
     $session($request)->set('user', 'other');
     $flash($request)->flash('notice', 'Never read');
@@ -175,6 +181,15 @@ if (($_SERVER['REQUEST_URI'] ?? '') === '/two-requests') {
     $app->handle(new Request('POST', '/login'));
     $body = (string) $app->handle(new Request('GET', '/me'))->getBody();
     echo json_encode(['second' => json_decode($body, true), 'strict' => ini_get('session.use_strict_mode')]);
+    return;
+}
+
+// A request that uses the session and then one that does not, in the same process. Clockwork has one request per
+// process: it saves the second over the first, and only the first response gets its id, which this one answers with.
+if (($_SERVER['REQUEST_URI'] ?? '') === '/login-then-plain') {
+    $id = $app->handle(new Request('POST', '/sign-in'))->getHeaderLine('X-Clockwork-Id');
+    $app->handle(new Request('GET', '/plain'));
+    echo $id;
     return;
 }
 
