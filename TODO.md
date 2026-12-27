@@ -27,8 +27,8 @@ Sirve a tres propósitos a la vez, y cada decisión debe respetar los tres:
 Primera estable publicada como `v1.1.0`; después, `v1.1.1` (contenedor compilado de PHP-DI), `v1.2.0` (psalm a
 nivel 3, `with*()` de `Request` que devuelven `Request` y la clave `definitions` con el contenedor compilado) y la
 Fase 4 como `v1.3.0` (errores en HTML, sesiones y CSRF), `v1.3.1` (Twig 3.32.1 como mínimo), `v1.3.2` (funciones
-CSRF de Twig sin token), la Fase 5 como `v1.4.0` (volver al formulario con los errores) y `v1.5.0` (las sesiones en
-Clockwork y `Router::wrap(outermost: true)`).
+CSRF de Twig sin token), la Fase 5 como `v1.4.0` (volver al formulario con los errores), `v1.5.0` (las sesiones en
+Clockwork y `Router::wrap(outermost: true)`) y `v1.5.1` (contraseñas ocultas en lo que guarda Clockwork).
 Desde `v1.1.0` Touch sigue SemVer (sección "Public API and versioning" del README): un cambio que rompa la API
 pública espera a una 2.0. Lo pendiente está en "Más adelante".
 
@@ -52,10 +52,6 @@ Sin fase asignada, de mayor a menor prioridad.
 
 - [ ] Guardar la sesión en una caché PSR-6 con `mezzio/mezzio-session-cache`, como opción de `SessionProvider` (quedó
       fuera de la Fase 4).
-
-- [ ] Ocultar las contraseñas también en los datos de la petición que guarda Clockwork (POST, GET, cookies): su
-      `removePasswords()` solo mira el primer nivel y distingue mayúsculas, así que un `user[password]` o un
-      `Password` enviado queda en claro en sus archivos (visto en `v1.5.0`; la sesión ya las oculta).
 
 ### Esperan a otros proyectos
 
@@ -548,3 +544,20 @@ nada rompe compatibilidad.
       sesión que no se pudo abrir o guardar. README (sección Clockwork) y publicar `v1.5.0`.
 
 Publicada en Packagist como `v1.5.0`.
+
+### `v1.5.1`: contraseñas ocultas en lo que guarda Clockwork
+
+- [x] Clockwork guardaba en sus archivos contraseñas en claro: su `removePasswords()` solo mira el primer nivel y
+      distingue mayúsculas (`user[password]` y `Password` pasaban), la query quedaba entera en la URI y la URL, y el
+      cuerpo crudo de un formulario (`requestData`) se guardaba tal cual, `email=a&password=secreto`. Ahora
+      `ClockworkProvider` envuelve el almacenamiento de Clockwork (`PasswordHidingStorage`), que antes de guardar
+      cambia por `*removed*` el valor de toda clave que contiene `pass`, sin distinguir mayúsculas y en cualquier
+      nivel, en la query (también en la URI y la URL), el body, las cookies y la sesión. Va en el almacenamiento y no en
+      un data source porque Clockwork añade el de PSR-7 en cada petición, después de los de Touch. Un body urlencoded
+      se guarda parseado; otro que no es JSON (texto, XML, multipart, o un formulario sin `Content-Type`) se sustituye
+      entero si contiene `pass`. Las cabeceras (`Authorization`, `Cookie`), las consultas, los modelos de Eloquent y
+      `clock()` quedan como están: Clockwork solo va con `debug`, como el id de sesión que ya muestra. La regla es la
+      misma que la de la pestaña de sesiones (`PasswordFilter`). Tests en proceso y de punta a punta: formulario por
+      POST y PUT, JSON anidado, sin `Content-Type`, multipart mal formado y texto.
+
+Publicada en Packagist como `v1.5.1`.
