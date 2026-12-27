@@ -16,7 +16,9 @@ use Touch\Log\ErrorLogLogger;
 
 /**
  * league/route's JSON strategy with the errors of Touch (problem+json, or HTML with an HtmlErrorRenderer; 404 and 405
- * included).
+ * included). With debug, a DebugErrorPage draws the 500s for a client that prefers HTML.
+ *
+ * The `$debugErrorPage` parameter of the constructor takes an `@internal` type: it is there for the plugins of Touch.
  *
  * @api
  */
@@ -30,6 +32,7 @@ final class TouchStrategy extends JsonStrategy
         int $jsonFlags = 0,
         ?LoggerInterface $logger = null,
         private readonly ?HtmlErrorRenderer $htmlErrorRenderer = null,
+        private readonly ?DebugErrorPage $debugErrorPage = null,
     ) {
         parent::__construct($responseFactory, $jsonFlags);
         $this->logger = $logger ?? new ErrorLogLogger();
@@ -43,6 +46,7 @@ final class TouchStrategy extends JsonStrategy
             $this->debug,
             $this->logger,
             $this->htmlErrorRenderer,
+            $this->debugErrorPage,
         );
     }
 

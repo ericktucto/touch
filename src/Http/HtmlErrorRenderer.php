@@ -8,7 +8,8 @@ use Throwable;
 
 /**
  * Draws the errors as HTML pages. Touch uses it when the container has one and the client prefers HTML over JSON
- * according to its `Accept` header, as a browser does; otherwise the error is answered as problem+json.
+ * according to its `Accept` header, as a browser does; otherwise the error is answered as problem+json. With debug, a
+ * plugin such as Whoops may draw the 500s with its own page instead.
  *
  * The implementation is responsible for escaping the HTML: the messages and the `exception` member hold arbitrary
  * text. `$exception` is the original exception, also without debug: use it to choose a page, but print its details

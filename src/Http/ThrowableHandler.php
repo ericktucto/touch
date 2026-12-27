@@ -17,8 +17,11 @@ use Throwable;
  * `detail`. Anything else becomes a generic 500 so internal details never leak, unless debug is enabled (then the
  * `exception` member is added). Only the 500s are logged.
  *
- * With an HtmlErrorRenderer, a client that prefers HTML gets the same members drawn as a page, and every error
- * carries `Vary: Accept`. A renderer that throws is logged and the error answered as problem+json.
+ * With an HtmlErrorRenderer, a client that prefers HTML gets the same members drawn as a page. A renderer that throws
+ * is logged and the error answered as problem+json.
+ *
+ * With debug and a DebugErrorPage, a client that prefers HTML gets a 500 drawn by it instead. If it throws, it is
+ * logged and the error follows the path above. Every response whose format depends on `Accept` carries `Vary: Accept`.
  *
  * @internal
  */
@@ -31,6 +34,7 @@ final class ThrowableHandler implements MiddlewareInterface
         private readonly bool $debug,
         private readonly LoggerInterface $logger,
         private readonly ?HtmlErrorRenderer $htmlErrorRenderer = null,
+        private readonly ?DebugErrorPage $debugErrorPage = null,
     ) {}
 
     #[\Override]
@@ -81,7 +85,7 @@ final class ThrowableHandler implements MiddlewareInterface
                 'trace' => explode("\n", $exception->getTraceAsString()),
             ];
         }
-        return $this->respond($request, $response, $body, $exception);
+        return $this->respond($request, $response, $body, $exception, $this->debug ? $this->debugErrorPage : null);
     }
 
     private function log(string $prefix, Throwable $exception): void
@@ -100,40 +104,60 @@ final class ThrowableHandler implements MiddlewareInterface
      * The only place that chooses the format of an error.
      *
      * @param array<string, mixed> $problem
+     * @param DebugErrorPage|null $debugPage only for the errors it can draw
      */
     private function respond(
         ServerRequestInterface $request,
         ResponseInterface $response,
         array $problem,
         Throwable $exception,
+        ?DebugErrorPage $debugPage = null,
     ): ResponseInterface {
-        if ($this->htmlErrorRenderer === null) {
+        if ($this->htmlErrorRenderer === null && $debugPage === null) {
             return $this->json($response, $problem);
         }
         $response = $response->withAddedHeader('Vary', 'Accept');
         if (!AcceptHeader::prefersHtml($request->getHeaderLine('Accept'))) {
             return $this->json($response, $problem);
         }
+        if ($debugPage !== null) {
+            try {
+                // A Content-Type of the response does not win over the one of the page.
+                return $this->html($debugPage->render(
+                    $request,
+                    $response->withoutHeader('Content-Type'),
+                    $exception,
+                ));
+            } catch (Throwable $failure) {
+                $this->log('Debug error page failed:', $failure);
+                $response = $this->withEmptyBody($response);
+            }
+        }
+        if ($this->htmlErrorRenderer === null) {
+            return $this->json($response, $problem);
+        }
         try {
             // A Content-Type of the HTTP exception does not win here either.
-            $page = $this->htmlErrorRenderer->render(
+            return $this->html($this->htmlErrorRenderer->render(
                 $request,
                 $response->withoutHeader('Content-Type'),
                 $problem,
                 $exception,
-            );
-            return $page->hasHeader('Content-Type')
-                ? $page
-                : $page->withHeader('Content-Type', 'text/html; charset=utf-8');
+            ));
         } catch (Throwable $failure) {
             $this->log('HTML error page failed:', $failure);
             return $this->json($this->withEmptyBody($response), $problem);
         }
     }
 
+    private function html(ResponseInterface $page): ResponseInterface
+    {
+        return $page->hasHeader('Content-Type') ? $page : $page->withHeader('Content-Type', 'text/html; charset=utf-8');
+    }
+
     /**
-     * The body is a stream that every copy of a PSR-7 response shares, so after a renderer that may have written half
-     * a page the JSON needs a new response.
+     * The body is a stream that every copy of a PSR-7 response shares, so after a page that may have been half written
+     * the next format needs a new response.
      */
     private function withEmptyBody(ResponseInterface $response): ResponseInterface
     {
