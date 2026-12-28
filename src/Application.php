@@ -80,7 +80,7 @@ final class Application
     public function run(): void
     {
         $response = $this->router->handle($this->server);
-        (new ResponseEmitter())->emit($response);
+        (new ResponseEmitter())->emit($response, $this->server->getMethod() !== 'HEAD');
         $this->terminate($this->server, $response);
     }
 

@@ -15,7 +15,10 @@ final class ResponseEmitter
 {
     private const int CHUNK_SIZE = 8192;
 
-    public function emit(ResponseInterface $response): void
+    /**
+     * @param bool $sendBody False for a HEAD request: the headers are the ones of GET and the body is not read
+     */
+    public function emit(ResponseInterface $response, bool $sendBody = true): void
     {
         $status = $response->getStatusCode();
         $hasBody = $status >= 200 && $status !== 204 && $status !== 304;
@@ -28,7 +31,7 @@ final class ResponseEmitter
             $this->sendHead($response, $hasBody);
         }
 
-        if ($hasBody) {
+        if ($hasBody && $sendBody) {
             $this->sendBody($response->getBody());
         }
     }
@@ -53,6 +56,14 @@ final class ResponseEmitter
                 header("{$name}: {$value}", $replace);
                 $replace = false;
             }
+        }
+
+        // PHP adds its default Content-Type to a response without one, and these have no body to describe. Setting one
+        // and removing it is how to turn that off.
+        $empty = $response->getStatusCode() === 204 || ($response->getStatusCode() === 201 && $size === 0);
+        if ($empty && !$response->hasHeader('Content-Type')) {
+            header('Content-Type: text/plain');
+            header_remove('Content-Type');
         }
 
         // After the headers: PHP changes the code to 302 if a Location comes after a status that is not 3xx or 201.

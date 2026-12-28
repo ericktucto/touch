@@ -178,8 +178,15 @@ class ResponseEmitterTest extends TestCase
         $this->assertSame(self::JSON, gzdecode($response->body));
     }
 
+    /** @return array<string, array{string}> */
+    public static function largeFileRoutes(): array
+    {
+        return ['a stream' => ['/file'], 'Response::download()' => ['/download']];
+    }
+
     #[Test]
-    public function a_large_file_is_sent_whole_without_loading_it_into_memory(): void
+    #[DataProvider('largeFileRoutes')]
+    public function a_large_file_is_sent_whole_without_loading_it_into_memory(string $route): void
     {
         $path = (string) tempnam(sys_get_temp_dir(), 'touch-large-');
         try {
@@ -188,7 +195,7 @@ class ResponseEmitterTest extends TestCase
             ftruncate($file, self::LARGE_FILE_SIZE);
             fclose($file);
 
-            $response = self::$servers['limited']->request('GET', '/file?path=' . rawurlencode($path));
+            $response = self::$servers['limited']->request('GET', $route . '?path=' . rawurlencode($path));
 
             $this->assertSame(200, $response->status);
             $this->assertSame((string) self::LARGE_FILE_SIZE, $response->header('Content-Length'));
@@ -198,6 +205,31 @@ class ResponseEmitterTest extends TestCase
                 unlink($path);
             }
         }
+    }
+
+    #[Test]
+    #[DataProvider('servers')]
+    public function no_content_goes_out_without_content_type(string $server): void
+    {
+        $response = self::$servers[$server]->request('GET', '/no-content');
+
+        $this->assertSame(204, $response->status);
+        $this->assertFalse($response->hasHeader('Content-Type'));
+        $this->assertFalse($response->hasHeader('Content-Length'));
+        $this->assertSame('', $response->body);
+    }
+
+    #[Test]
+    #[DataProvider('servers')]
+    public function created_without_data_goes_out_with_its_location_and_no_content_type(string $server): void
+    {
+        $response = self::$servers[$server]->request('GET', '/created');
+
+        $this->assertSame(201, $response->status);
+        $this->assertSame('/json', $response->header('Location'));
+        $this->assertFalse($response->hasHeader('Content-Type'));
+        $this->assertSame('0', $response->header('Content-Length'));
+        $this->assertSame('', $response->body);
     }
 
     #[Test]
@@ -232,6 +264,21 @@ class ResponseEmitterTest extends TestCase
         $this->assertSame(200, $head->status);
         $this->assertSame($get->header('Content-Length'), $head->header('Content-Length'));
         $this->assertSame('', $head->body);
+    }
+
+    #[Test]
+    #[DataProvider('servers')]
+    public function head_does_not_read_the_body(string $server): void
+    {
+        $head = self::$servers[$server]->request('HEAD', '/tracked');
+
+        $this->assertSame(200, $head->status);
+        $this->assertSame('', $head->body);
+        $this->assertStringNotContainsString('The body was read', self::$servers[$server]->log());
+
+        self::$servers[$server]->request('GET', '/tracked');
+
+        $this->assertStringContainsString('The body was read', self::$servers[$server]->log());
     }
 
     /** The file and line of the echo that /dump does in the fixture. */

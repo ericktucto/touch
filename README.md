@@ -1138,6 +1138,55 @@ $app->route()->post("/users", function (Request $request) {
 Never redirect to a URL that comes from the request (`?next=...`) without checking it: an attacker could send your
 users to another site with a link to yours (open redirect). Accept only the paths you expect.
 
+`Response::created($data, $location)` answers `201` with a `Location` header and the data as JSON, or without body if
+`$data` is `null`. `Response::noContent()` answers `204`, without body nor `Content-Type`. A `204` or an empty `201`
+never gets `application/json`, also when a route builds it by hand, because it has no content:
+
+```php
+<?php
+// code ...
+$app->route()->post("/users", fn () => Response::created(["id" => 5], "/users/5"));
+$app->route()->delete("/users/{id:number}", fn () => Response::noContent());
+```
+
+`Response::download($file, $name, $contentType)` sends a file that the client saves (`Content-Disposition:
+attachment`), from a path or from a PSR-7 stream, without loading it into memory:
+
+```php
+<?php
+// code ...
+use GuzzleHttp\Psr7\Utils;
+use League\Route\Http\Exception\NotFoundException;
+
+$app->route()->get("/invoices/{name}", function (Request $request, array $args) {
+    // basename() keeps the path inside the directory: "../config.yml" is not a file of it
+    $path = __DIR__ . "/../var/invoices/" . basename(rawurldecode($args["name"]));
+    if (!is_file($path)) {
+        throw new NotFoundException();
+    }
+
+    return Response::download($path, contentType: "application/pdf");
+});
+
+// something generated: the name is required with a stream
+$app->route()->get("/users.csv", fn () => Response::download(
+    Utils::streamFor("id,name\n5,Ana\n"),
+    "users.csv",
+    "text/csv",
+));
+```
+
+- **Check the path yourself** when part of it comes from the request (path traversal): `basename()` as above or, with
+  subdirectories, `realpath()` and a check that the result starts with the real directory followed by `/`. Check too
+  that the user may see that file.
+- The name is the base name of the path unless you give another. A name that is not ASCII is sent as `filename*`
+  (RFC 6266), with an ASCII version for old clients; quotes, path separators and control characters cannot break the
+  header.
+- The `Content-Type` is `application/octet-stream` unless you give one, and it is never guessed from the content: a
+  browser could run as HTML what a user uploaded. `X-Content-Type-Options: nosniff` stops the browser from guessing.
+- A path that does not exist, is a directory or cannot be read throws a `RuntimeException` when you call
+  `download()`, a `500` that is logged. Answer `404` yourself for a file that may be missing.
+
 #### Grouping routes
 Routes can be grouped ([see docs](https://route.thephpleague.com/7.x/routes/)); `Touch\Http\Route` lets you define
 a group in its own class.

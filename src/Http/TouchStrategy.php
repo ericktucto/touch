@@ -35,7 +35,19 @@ final class TouchStrategy extends JsonStrategy
         private readonly ?DebugErrorPage $debugErrorPage = null,
     ) {
         parent::__construct($responseFactory, $jsonFlags);
+        // In place of the one of JsonStrategy, which gives a Content-Type also to the responses without a body.
+        $this->responseDecorators = [self::defaultContentType(...)];
         $this->logger = $logger ?? new ErrorLogLogger();
+    }
+
+    private static function defaultContentType(ResponseInterface $response): ResponseInterface
+    {
+        $status = $response->getStatusCode();
+        $empty = $status === 204 || ($status === 201 && $response->getBody()->getSize() === 0);
+
+        return $empty || $response->hasHeader('content-type')
+            ? $response
+            : $response->withHeader('content-type', 'application/json');
     }
 
     #[\Override]

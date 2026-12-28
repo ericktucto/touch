@@ -67,6 +67,23 @@ $route->get('/file', function (Request $request): GuzzleResponse {
     return new GuzzleResponse(200, ['Content-Type' => 'application/octet-stream'], Utils::streamFor($handle));
 });
 
+$route->get('/download', fn(Request $request): GuzzleResponse => Response::download(
+    (string) $request->query('path'),
+    'report ñ.bin',
+));
+$route->get('/no-content', fn(): GuzzleResponse => Response::noContent());
+$route->get('/created', fn(): GuzzleResponse => Response::created(null, '/json'));
+
+// A body that says in the log of the server that it was read.
+$route->get('/tracked', fn(): GuzzleResponse => new GuzzleResponse(
+    200,
+    ['Content-Type' => 'text/plain'],
+    new PumpStream(function (): false {
+        error_log('The body was read');
+        return false;
+    }),
+));
+
 // A body whose size is not known.
 $route->get('/unknown-size', function (): GuzzleResponse {
     $parts = ['one ', 'two ', 'three'];
