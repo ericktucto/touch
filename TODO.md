@@ -29,8 +29,8 @@ nivel 3, `with*()` de `Request` que devuelven `Request` y la clave `definitions`
 Fase 4 como `v1.3.0` (errores en HTML, sesiones y CSRF), `v1.3.1` (Twig 3.32.1 como mínimo), `v1.3.2` (funciones
 CSRF de Twig sin token), la Fase 5 como `v1.4.0` (volver al formulario con los errores), `v1.5.0` (las sesiones en
 Clockwork y `Router::wrap(outermost: true)`), `v1.5.1` (contraseñas ocultas en lo que guarda Clockwork), `v1.6.0`
-(Whoops dentro del router), `v1.7.0` (sesiones en una caché PSR-6) y `v1.8.0` (variables de entorno en la
-configuración y CORS).
+(Whoops dentro del router), `v1.7.0` (sesiones en una caché PSR-6), `v1.8.0` (variables de entorno en la
+configuración y CORS) y `v1.9.0` (respuestas, proxies de confianza, URLs de rutas y Monolog).
 Desde `v1.1.0` Touch sigue SemVer (sección "Public API and versioning" del README): un cambio que rompa la API
 pública espera a una 2.0. Lo pendiente está en "Más adelante".
 
@@ -45,28 +45,34 @@ Sin fase asignada, de mayor a menor prioridad.
       el strict mode que queda apagado tras regenerar, el id viejo que conserva sus datos con `non_locking` y el
       `$_SESSION` de la petición anterior en un proceso de larga vida. Al menos dos tocan la seguridad (ese
       `$_SESSION`, que puede dar a un usuario los datos de otro, y el strict mode apagado): decidir si van por su canal
-      privado de seguridad en vez de en issues públicas.
+      privado de seguridad en vez de en issues públicas. **Necesita al autor:** elegir el canal y enviarlo desde su
+      cuenta. Antes hay que rehacer los scripts, que se perdieron.
 
 ### Para APIs (del análisis del 2026-12-27)
 
 Por lo común que es en una API, con su tamaño: pequeño (una o dos clases, sin cambiar lo que hay), mediano (varias
-decisiones de diseño) o grande (un plugin o un sistema entero).
+decisiones de diseño) o grande (un plugin o un sistema entero). Cada una dice si se puede hacer **sin ayuda**
+(decisiones habituales que se toman con el plan y quedan anotadas en él) o si **necesita al autor** (una decisión
+que cambia lo que hace Touch, o algo que solo puede hacer él).
 
-- [ ] Más respuestas en `Response`: `201` con `Location`, `204` y descarga de archivos. Pequeño.
 - [ ] JSON mal formado → `400`, en vez de que `body()` dé `[]` y el cliente reciba un `422`. Pequeño, pero cambia
-      una respuesta que ya existe: decidir si cuenta como corrección.
-- [ ] Proxies de confianza (`X-Forwarded-*`): el esquema, el host y la IP real detrás de un balanceador. Pequeño,
-      delicado por seguridad.
-- [ ] Autenticación por token (Bearer, API keys o JWT). Grande.
+      una respuesta que ya existe. **Necesita al autor:** decidir si es una corrección (va en una versión menor) o
+      un cambio que espera a la 2.0 o se activa con una opción.
+- [ ] Autenticación por token (Bearer, API keys o JWT). Grande. **Necesita al autor:** tokens opacos guardados en la
+      base de datos o JWT (y con qué librería), de dónde sale el usuario, y si hay permisos por token.
 - [ ] Cliente de tests: enviar una petición a la aplicación sin servidor y comprobar la respuesta. Mediano.
+      **Necesita al autor:** su API será pública (`@api`) y queda fija hasta la 2.0, y hay que decidir si depende de
+      PHPUnit.
 - [ ] Límite de peticiones (`429` con `Retry-After`). Mediano: necesita los proxies para la IP real, y PSR-6 no tiene
-      incremento atómico.
-- [ ] Monolog configurable, con una clave `logging`. Pequeño.
-- [ ] URLs de rutas con nombre, y `url()` en Twig. Pequeño; las absolutas necesitan los proxies.
-- [ ] Body validado a objetos con tipos (DTO). Grande.
-- [ ] Migraciones para Eloquent. Grande: necesita la consola.
-- [ ] Consola (`routes:list`, borrar el contenedor compilado, `serve`). Grande.
-- [ ] Proyecto base (`composer create-project`). Mediano: es otro repositorio y otro paquete.
+      incremento atómico. **Necesita al autor:** dónde se cuentan las peticiones (PSR-6 sin atomicidad, PSR-16,
+      Redis) y por qué se cuentan (IP, usuario, token).
+- [ ] Body validado a objetos con tipos (DTO). Grande. **Necesita al autor:** código propio o una librería
+      (Valinor, Symfony Serializer).
+- [ ] Migraciones para Eloquent. Grande: necesita la consola. **Necesita al autor**, con la consola.
+- [ ] Consola (`routes:list`, borrar el contenedor compilado, `serve`). Grande. **Necesita al autor:** qué comandos
+      trae, el nombre del ejecutable y si es un plugin con `symfony/console`.
+- [ ] Proyecto base (`composer create-project`). Mediano: es otro repositorio y otro paquete. **Necesita al autor:**
+      crear el repositorio en GitHub y el paquete en Packagist con su cuenta.
 - [ ] Más adelante aún: OpenAPI desde las rutas y `validate()`, modo worker (FrankenPHP, RoadRunner), eventos
       (PSR-14), caché como servicio y caché HTTP (`ETag`), correo y colas, traducción de los mensajes de validación,
       ruta de salud y modo mantenimiento, y rutas con atributos.
@@ -74,11 +80,12 @@ decisiones de diseño) o grande (un plugin o un sistema entero).
 ### Esperan a otros proyectos
 
 - [ ] Cuando mezzio-session-ext publique los arreglos: quitar de `Persistence` lo que ya no haga falta y subir su
-      versión mínima.
+      versión mínima. **Sin ayuda**, cuando se publiquen.
 
 - [ ] Cuando league/route publique el arreglo de [#368](https://github.com/thephpleague/route/issues/368) (rutas
       con el mismo método y path en hosts distintos): quitar `prepareRoutes()` de `Touch\Http\Router` y subir la
-      versión mínima de `league/route`. La respuesta a `OPTIONS` de Touch se queda como está.
+      versión mínima de `league/route`. La respuesta a `OPTIONS` de Touch se queda como está. **Sin ayuda**, cuando se
+      publique (el autor lleva el arreglo en su fork).
 
 ## Hecho
 
@@ -838,3 +845,123 @@ Versión: `v1.8.0`, porque son dos cosas nuevas y nada rompe compatibilidad.
       Middleware o una propia, y la tabla de la API pública) y PublicApiTest. Publicar `v1.8.0`.
 
 Publicada en Packagist como `v1.8.0`.
+
+### `v1.9.0`: respuestas, proxies de confianza, URLs de rutas y Monolog
+
+**Por qué estas cuatro.** El 2026-12-28 el autor pidió hacer las tareas de "Para APIs" que no necesitan una decisión
+suya: las cuatro piden solo decisiones habituales, que se toman aquí y quedan anotadas con su porqué.
+
+**Objetivo:** las respuestas REST que faltan (`201`, `204`, descargas); que detrás de un balanceador Touch vea el
+esquema, el host y la IP real del cliente; generar las URLs de las rutas con nombre, también en Twig; y configurar
+Monolog desde `config.yml`.
+
+**Terminado cuando:** las cuatro funcionen con tests (las de las peticiones, en la suite `core`); sin usarlas, todo
+responda igual que en `v1.8.0`; y `composer check` siga en verde, también la suite `core` sin los paquetes de los
+plugins.
+
+#### Decisiones: respuestas
+
+1. **Tres métodos nuevos en `Response`**, compatibles con los que hay:
+   - `created($data, $location)`: `201` con `Location` y el JSON;
+   - `noContent()`: `204` sin cuerpo ni `Content-Type`;
+   - `download($archivo, $nombre)`: el archivo como adjunto.
+   `Response` es `@api` y `final`: añadir métodos estáticos no rompe a nadie.
+2. **`download()` acepta una ruta o un stream PSR-7**, para un archivo del disco o algo generado (un CSV). Con un
+   stream, el nombre es obligatorio.
+   - **Cuerpo:** el archivo no se carga en memoria: se abre como stream, y `ResponseEmitter` ya lo manda por trozos.
+   - **Cabeceras:** lleva `Content-Length` si se conoce. El `Content-Type` es el que se pase, o
+     `application/octet-stream`; nunca se adivina por el contenido, porque un navegador podría ejecutar como HTML lo
+     que subió un usuario.
+   - **`Content-Disposition: attachment`**, con `filename` (ASCII) y `filename*` (UTF-8, RFC 6266), sin
+     `"`, `\` ni caracteres de control, para que un nombre no rompa la cabecera.
+   - **Errores:** un archivo que no existe o no se puede leer lanza al llamarlo, no al enviarlo, así que es un `500`
+     que se registra.
+   - **Seguridad:** comprobar que la ruta no sale del directorio que toca es cosa de la aplicación, y lo dice el
+     README. Mostrar el archivo en el navegador (`inline`) queda fuera por ahora.
+   - **Decidido al implementar:**
+     - `created()` admite `null`: un `201` solo con `Location` es habitual en REST.
+     - Un `204` y un `201` vacío ya no llevan `Content-Type`, tampoco los que una ruta hace a mano: antes el
+       decorador de `JsonStrategy` de league les ponía `application/json`, y PHP su `text/html`. Un `204` no tiene
+       contenido. Es el único cambio sin usar lo nuevo, y lo dice el README.
+     - En un `HEAD`, el emisor no lee el cuerpo, que en una descarga sería leer el archivo entero para nada.
+
+#### Decisiones: proxies de confianza
+
+3. **Nada es de confianza por defecto, como en Symfony y Laravel.** Una clave nueva, `trusted_proxies`, admite:
+   - una lista de IPs y rangos CIDR, IPv4 e IPv6;
+   - un texto separado por comas, para que venga de una variable (`${TRUSTED_PROXIES}`);
+   - `'*'`, que confía solo en quien se conecta, para cuando la aplicación solo es accesible a través del proxy
+     (Heroku, Cloud Run...).
+   Sin la clave, las cabeceras `X-Forwarded-*` no se miran: cualquier cliente podría mandarlas. Un valor mal escrito
+   da `InvalidConfigException` al crear la aplicación.
+4. **Solo las `X-Forwarded-*`** (`For`, `Proto`, `Host` y `Port`), y no `Forwarded` (RFC 7239). Son las que mandan
+   nginx, Traefik, AWS, Google Cloud y Cloudflare. Leer las dos obligaría a decidir qué hacer cuando no coinciden
+   (Symfony lanza una excepción).
+5. **Si quien se conecta es de confianza**, la URI de la petición lleva el esquema, el host y el puerto de las
+   cabeceras. Así `cookie_secure: 'auto'` de las sesiones y las URLs absolutas funcionan detrás del proxy, sin tocar
+   nada más.
+   - **La IP del cliente** es la primera de `X-Forwarded-For` empezando por la derecha que no es de un proxy de
+     confianza, como en Symfony: las de la izquierda las pudo escribir el cliente.
+   - **Valores que no valen:** un `Proto` que no es `http` ni `https`, un `Host` o un `Port` que no valen, o una IP
+     mal escrita no se usan, y la petición sigue con lo que vio PHP.
+   - **Decidido al implementar y en la revisión:**
+     - `Proto`, `Host` y `Port` toman el primer valor, como Symfony, así que el proxy tiene que sobrescribir esas
+       cabeceras, no añadirlas: el README lo avisa, con la configuración de nginx.
+     - En `For`, una entrada que no es una IP corta la búsqueda (Symfony la salta), para no tomar como cliente lo
+       que se escribió a su izquierda. El cliente queda como la última IP de confianza vista, que nunca escribe el
+       cliente. Devolver `''` juntaría a todos en el mismo cubo del futuro límite de peticiones.
+     - `::ffff:a.b.c.d` cuenta como `a.b.c.d`, para los servidores de doble pila.
+     - Con `'*'` y un `REMOTE_ADDR` que no es una IP (vacío, un socket), no se confía en nadie: si no se sabe quién
+       se conecta, no se le puede confiar nada.
+6. **La IP del cliente sale de `Request::clientIp()`**, un método nuevo (compatible), con `REMOTE_ADDR` cuando no hay
+   proxy. No se cambia `REMOTE_ADDR` en los server params: ese valor es de PHP, y quien lo lea debe ver lo que vio
+   PHP. Lo usará el futuro límite de peticiones.
+
+#### Decisiones: URLs de rutas
+
+7. **En PHP ya existe**: el `Router` de Touch hereda `generateUrl()` de league/route 7 (`setName()` en la ruta).
+   Touch lo documenta y lo prueba con grupos, con las clases `Route` y con su `prepareRoutes()`, que ya conserva las
+   rutas con nombre.
+8. **En Twig, `path('nombre', {id: 5})`**, que da el path. Las URLs absolutas no van en Twig por ahora: dependen de
+   la petición en curso, que en un servidor de larga vida no es la del contenedor. El README muestra cómo hacer una
+   absoluta en una ruta con la URI de la petición, que con los proxies (decisión 5) ya es la correcta.
+
+#### Decisiones: Monolog
+
+9. **Un plugin, `MonologProvider`**, que registra el `LoggerInterface` que ya usa Touch. Monolog es una dependencia
+   (`monolog/monolog`, en `suggest`), y el núcleo sigue con su `ErrorLogLogger` sin ella.
+10. **Una clave `logging` corta.** Lo habitual se configura con ella; para más, se define un `LoggerInterface` propio
+    en `definitions`, que gana a los providers.
+    - `path`: por defecto `php://stderr`, lo que espera Docker; una ruta relativa sale del directorio de `config.yml`,
+      como `views`.
+    - `level`: por defecto `debug`, como Laravel.
+    - `format`: `line` o `json`, para los que leen los logs en la nube.
+    - `channel`: por defecto `app`.
+    Rotar los archivos queda fuera (logrotate, o un handler propio).
+11. **Un archivo de log que no se puede escribir no tumba la aplicación ni pierde nada** (decidido en la revisión):
+    si falla, el registro va a `error_log()`, como hace el núcleo sin Monolog (`FallbackGroupHandler`). Sin esto,
+    `ThrowableHandler` ignora los fallos del logger para no cambiar la respuesta, y los `500` no quedarían en ningún
+    sitio.
+12. **Monolog 3, sin `conflict` en `composer.json`:** un `conflict` impediría actualizar Touch a quien usa Monolog 2
+    sin usar `MonologProvider`. `MonologProvider` lo comprueba al crear la aplicación, con un mensaje claro.
+
+Fuera: `Forwarded` (RFC 7239), `inline` en las descargas, `url()` absoluta en Twig y la rotación de logs.
+
+#### Pasos
+
+Versión: `v1.9.0`, porque son cuatro cosas nuevas y nada rompe compatibilidad (el `Content-Type` de los `204`, de la
+decisión 2, es una corrección).
+
+- [x] 1. Respuestas (decisiones 1 y 2): los tres métodos, tests en la suite `core` (también una descarga de un
+      archivo grande por el emisor sin cargarlo en memoria, y nombres con comillas, UTF-8 y saltos de línea) y
+      README.
+- [x] 2. Proxies de confianza (decisiones 3 a 6): la clave en la configuración, la petición y `clientIp()`. Tests en
+      la suite `core`: sin la clave, con una IP, un rango, IPv6, `'*'` y una lista por comas; una cadena de
+      `X-Forwarded-For` con IPs de confianza y escritas por el cliente; valores que no valen; y `cookie_secure: 'auto'`
+      de las sesiones detrás del proxy (en la suite de sesiones). README.
+- [x] 3. URLs de rutas (decisiones 7 y 8): tests de `generateUrl()` con grupos, clases `Route` y `prepareRoutes()`,
+      `path()` en Twig y README.
+- [x] 4. Monolog (decisiones 9 a 12): `MonologProvider`, tests, CI (`monolog/monolog` en el job "Core without
+      plugins") y README. Publicar `v1.9.0`.
+
+Publicada en Packagist como `v1.9.0`.
