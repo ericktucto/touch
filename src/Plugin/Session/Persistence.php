@@ -7,12 +7,10 @@ use Dflydev\FigCookies\FigRequestCookies;
 use Dflydev\FigCookies\FigResponseCookies;
 use LogicException;
 use Mezzio\Session\Ext\PhpSessionPersistence;
-use Mezzio\Session\InitializePersistenceIdInterface;
 use Mezzio\Session\Persistence\CacheHeadersGeneratorTrait;
 use Mezzio\Session\Session;
 use Mezzio\Session\SessionIdentifierAwareInterface;
 use Mezzio\Session\SessionInterface;
-use Mezzio\Session\SessionPersistenceInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use RuntimeException;
@@ -24,7 +22,7 @@ use RuntimeException;
  *
  * @internal
  */
-final class Persistence implements InitializePersistenceIdInterface, SessionPersistenceInterface
+final class Persistence implements TrackedPersistence
 {
     use CacheHeadersGeneratorTrait;
 
@@ -50,32 +48,25 @@ final class Persistence implements InitializePersistenceIdInterface, SessionPers
         $this->cacheExpire = $cacheExpire;
     }
 
-    /** True once the session of this request has been read, with or without a cookie. */
+    #[\Override]
     public function isUsed(): bool
     {
         return $this->used;
     }
 
-    /**
-     * A copy of the data of the session as it was opened, or null if it was not opened or nothing is reported.
-     *
-     * @return array<string, mixed>|null
-     */
+    #[\Override]
     public function initialData(): ?array
     {
         return $this->initialData;
     }
 
-    /**
-     * The id the client has after a response whose session was saved without errors, `''` if it has none. Null if the
-     * session was not opened or not saved, or nothing is reported.
-     */
+    #[\Override]
     public function savedId(): ?string
     {
         return $this->savedId;
     }
 
-    /** True if the last attempt to open the session threw. */
+    #[\Override]
     public function openFailed(): bool
     {
         return $this->openFailed;

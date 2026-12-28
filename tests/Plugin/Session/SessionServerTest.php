@@ -8,13 +8,16 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Touch\Tests\Integration\BuiltInServer;
 use Touch\Tests\Integration\BuiltInServerResponse;
+use Touch\Tests\Plugin\Fixtures\Session\SessionDirectory;
 
 /**
- * End to end: real requests, cookies and session files. It cannot be done in process, where PHPUnit's own output
- * counts as headers already sent and PHP does not open sessions.
+ * End to end: real requests, cookies and session files, of PHP's sessions and of the ones in a cache. It cannot be done
+ * in process, where PHPUnit's own output counts as headers already sent and PHP does not open sessions.
  */
 class SessionServerTest extends TestCase
 {
+    use SessionDirectory;
+
     private const string FIXTURE = __DIR__ . '/../Fixtures/SessionServer';
 
     /** @var list<BuiltInServer> */
@@ -34,15 +37,7 @@ class SessionServerTest extends TestCase
             $server->stop();
         }
         $this->servers = [];
-        array_map('unlink', $this->sessionFiles());
-        $clockwork = "{$this->sessions}/clockwork";
-        if (is_dir($clockwork)) {
-            foreach (array_diff(scandir($clockwork) ?: [], ['.', '..']) as $file) {
-                unlink("{$clockwork}/{$file}");
-            }
-            rmdir($clockwork);
-        }
-        rmdir($this->sessions);
+        self::removeDirectory($this->sessions);
     }
 
     /**
@@ -77,7 +72,7 @@ class SessionServerTest extends TestCase
     /** @return list<string> */
     private function sessionFiles(): array
     {
-        return glob("{$this->sessions}/sess_*") ?: [];
+        return self::storedSessions($this->sessions);
     }
 
     /** The `name=value` pair of the only cookie of the response. */
@@ -99,16 +94,23 @@ class SessionServerTest extends TestCase
     }
 
     /** @return array<string, array{array<string, mixed>}> */
-    public static function lockingModes(): array
+    public static function stores(): array
+    {
+        return ['PHP sessions' => [[]], 'cache' => [self::CACHE]];
+    }
+
+    /** @return array<string, array{array<string, mixed>}> */
+    public static function persistences(): array
     {
         return [
             'locking' => [[]],
             'non_locking' => [['persistence' => ['ext' => ['non_locking' => true]]]],
+            'cache' => [self::CACHE],
         ];
     }
 
     #[Test]
-    #[DataProvider('lockingModes')]
+    #[DataProvider('persistences')]
     public function the_session_lasts_between_requests(array $options): void
     {
         $server = $this->server($options);
@@ -128,9 +130,10 @@ class SessionServerTest extends TestCase
     }
 
     #[Test]
-    public function an_unchanged_session_sends_no_cookie(): void
+    #[DataProvider('stores')]
+    public function an_unchanged_session_sends_no_cookie(array $store): void
     {
-        $server = $this->server();
+        $server = $this->server($store);
         $cookie = $this->cookie($this->post($server, '/login'));
 
         $response = $this->get($server, '/me', $cookie);
@@ -140,9 +143,10 @@ class SessionServerTest extends TestCase
     }
 
     #[Test]
-    public function a_route_without_session_gets_no_cookie_and_creates_no_file(): void
+    #[DataProvider('stores')]
+    public function a_route_without_session_gets_no_cookie_and_creates_no_file(array $store): void
     {
-        $response = $this->get($this->server(), '/plain');
+        $response = $this->get($this->server($store), '/plain');
 
         $this->assertSame(200, $response->status);
         $this->assertFalse($response->hasHeader('Set-Cookie'));
@@ -150,9 +154,10 @@ class SessionServerTest extends TestCase
     }
 
     #[Test]
-    public function a_route_without_session_does_not_open_the_one_of_the_cookie(): void
+    #[DataProvider('stores')]
+    public function a_route_without_session_does_not_open_the_one_of_the_cookie(array $store): void
     {
-        $server = $this->server();
+        $server = $this->server($store);
         $cookie = $this->cookie($this->post($server, '/login'));
         [$file] = $this->sessionFiles();
         touch($file, time() - 100);
@@ -168,7 +173,7 @@ class SessionServerTest extends TestCase
     }
 
     #[Test]
-    #[DataProvider('lockingModes')]
+    #[DataProvider('persistences')]
     public function login_changes_the_id_and_the_old_one_is_useless(array $options): void
     {
         $server = $this->server($options);
@@ -182,7 +187,7 @@ class SessionServerTest extends TestCase
     }
 
     #[Test]
-    #[DataProvider('lockingModes')]
+    #[DataProvider('persistences')]
     public function logout_removes_the_data(array $options): void
     {
         $server = $this->server($options);
@@ -196,9 +201,10 @@ class SessionServerTest extends TestCase
     }
 
     #[Test]
-    public function a_flash_message_lasts_for_the_next_request_that_uses_the_session(): void
+    #[DataProvider('stores')]
+    public function a_flash_message_lasts_for_the_next_request_that_uses_the_session(array $store): void
     {
-        $server = $this->server();
+        $server = $this->server($store);
 
         $redirect = $this->post($server, '/flash');
         $this->assertSame(303, $redirect->status);
@@ -211,7 +217,7 @@ class SessionServerTest extends TestCase
     }
 
     #[Test]
-    #[DataProvider('lockingModes')]
+    #[DataProvider('persistences')]
     public function a_request_that_uses_the_session_consumes_the_flash_message(array $options): void
     {
         $server = $this->server($options);
@@ -223,9 +229,10 @@ class SessionServerTest extends TestCase
     }
 
     #[Test]
-    public function a_route_that_reads_the_session_sends_the_cache_headers(): void
+    #[DataProvider('stores')]
+    public function a_route_that_reads_the_session_sends_the_cache_headers(array $store): void
     {
-        $server = $this->server();
+        $server = $this->server($store);
         $cookie = $this->cookie($this->post($server, '/login'));
 
         $response = $this->get($server, '/me', $cookie);
@@ -241,9 +248,10 @@ class SessionServerTest extends TestCase
     }
 
     #[Test]
-    public function a_route_without_session_gets_no_cache_headers(): void
+    #[DataProvider('stores')]
+    public function a_route_without_session_gets_no_cache_headers(array $store): void
     {
-        $server = $this->server();
+        $server = $this->server($store);
         $cookie = $this->cookie($this->post($server, '/login'));
 
         $response = $this->get($server, '/plain', $cookie);
@@ -254,9 +262,10 @@ class SessionServerTest extends TestCase
     }
 
     #[Test]
-    public function the_cache_headers_of_the_response_are_kept(): void
+    #[DataProvider('stores')]
+    public function the_cache_headers_of_the_response_are_kept(array $store): void
     {
-        $server = $this->server();
+        $server = $this->server($store);
         $cookie = $this->cookie($this->post($server, '/login'));
 
         $response = $this->get($server, '/cached', $cookie);
@@ -266,7 +275,7 @@ class SessionServerTest extends TestCase
     }
 
     #[Test]
-    #[DataProvider('lockingModes')]
+    #[DataProvider('persistences')]
     public function an_unknown_id_is_replaced_when_the_route_writes(array $options): void
     {
         $server = $this->server($options);
@@ -281,7 +290,7 @@ class SessionServerTest extends TestCase
     }
 
     #[Test]
-    #[DataProvider('lockingModes')]
+    #[DataProvider('persistences')]
     public function an_unknown_id_leaves_nothing_when_the_route_only_reads(array $options): void
     {
         $response = $this->get($this->server($options), '/me', 'PHPSESSID=' . str_repeat('a', 32));
@@ -292,17 +301,19 @@ class SessionServerTest extends TestCase
     }
 
     #[Test]
-    public function the_cookie_is_secure_on_https(): void
+    #[DataProvider('stores')]
+    public function the_cookie_is_secure_on_https(array $store): void
     {
-        $response = $this->server()->request('GET', '/visits', ['X-Test-Https: 1']);
+        $response = $this->server($store)->request('GET', '/visits', ['X-Test-Https: 1']);
 
         $this->assertStringContainsString('Secure', $response->header('Set-Cookie'));
     }
 
     #[Test]
-    public function cookie_secure_can_be_turned_off(): void
+    #[DataProvider('stores')]
+    public function cookie_secure_can_be_turned_off(array $store): void
     {
-        $server = $this->server(['cookie_secure' => false]);
+        $server = $this->server(['cookie_secure' => false, ...$store]);
 
         $response = $server->request('GET', '/visits', ['X-Test-Https: 1']);
 
@@ -311,9 +322,10 @@ class SessionServerTest extends TestCase
     }
 
     #[Test]
-    public function the_name_option_names_the_cookie(): void
+    #[DataProvider('stores')]
+    public function the_name_option_names_the_cookie(array $store): void
     {
-        $server = $this->server(['name' => 'touch']);
+        $server = $this->server(['name' => 'touch', ...$store]);
 
         $cookie = $this->cookie($this->get($server, '/visits'));
 
@@ -347,9 +359,10 @@ class SessionServerTest extends TestCase
     }
 
     #[Test]
-    public function output_in_a_route_without_session_is_not_an_error(): void
+    #[DataProvider('stores')]
+    public function output_in_a_route_without_session_is_not_an_error(array $store): void
     {
-        $server = $this->server();
+        $server = $this->server($store);
         $cookie = $this->cookie($this->get($server, '/visits'));
 
         $response = $this->get($server, '/echo-only', $cookie);
@@ -371,48 +384,57 @@ class SessionServerTest extends TestCase
         $this->assertSame(['user' => 'erick'], $this->get($server, '/me', $cookie)->json());
     }
 
-    /** @return array<string, array{string, string, bool}> */
+    /** @return array<string, array{string, bool, array<string, mixed>, string}> */
     public static function brokenSavePath(): array
     {
-        return [
-            'writing' => ['/visits', 'saved', false],
-            'writing with a cookie' => ['/visits', 'opened', true],
-            'reading with a cookie' => ['/me', 'opened', true],
+        $cases = [
+            'writing' => ['/visits', false, 'saved'],
+            'writing with a cookie' => ['/visits', true, 'opened'],
+            'reading with a cookie' => ['/me', true, 'opened'],
         ];
+        $data = [];
+        foreach ($cases as $name => [$path, $withCookie, $action]) {
+            $data[$name] = [$path, $withCookie, [], "{$action}: session_start()"];
+            $data["{$name}, cache"] = [$path, $withCookie, self::CACHE, "{$action}: Connection refused"];
+        }
+        return $data;
     }
 
     #[Test]
     #[DataProvider('brokenSavePath')]
-    public function a_session_that_php_cannot_open_or_save_is_an_error(
+    public function a_session_that_cannot_be_opened_or_saved_is_an_error(
         string $path,
-        string $action,
         bool $withCookie,
+        array $store,
+        string $error,
     ): void {
         $this->sessionPath = "{$this->sessions}/missing";
-        $server = $this->server();
+        $server = $this->server($store);
 
         $response = $this->get($server, $path, $withCookie ? 'PHPSESSID=' . str_repeat('a', 32) : '');
 
         $this->assertSame(500, $response->status);
         $this->assertFalse($response->hasHeader('Set-Cookie'));
-        $this->assertStringContainsString("The session could not be {$action}: session_start()", $server->log());
+        $this->assertStringContainsString("The session could not be {$error}", $server->log());
     }
 
-    /** @return array<string, array{string}> */
+    /** @return array<string, array{string, array<string, mixed>}> */
     public static function clockworkOrders(): array
     {
         return [
-            'Clockwork registered before the sessions' => ['before'],
-            'Clockwork registered after the sessions' => ['after'],
+            'Clockwork registered before the sessions' => ['before', []],
+            'Clockwork registered after the sessions' => ['after', []],
+            'Clockwork registered before the sessions, cache' => ['before', self::CACHE],
+            'Clockwork registered after the sessions, cache' => ['after', self::CACHE],
         ];
     }
 
     #[Test]
     #[DataProvider('clockworkOrders')]
-    public function clockwork_records_the_500_of_a_session_that_could_not_be_saved(string $order): void
+    public function clockwork_records_the_500_of_a_session_that_could_not_be_saved(string $order, array $store): void
     {
         $this->sessionPath = "{$this->sessions}/missing";
-        $server = $this->server(clockwork: $order);
+        $server = $this->server($store, clockwork: $order);
 
         $response = $this->get($server, '/visits');
 
@@ -428,11 +450,12 @@ class SessionServerTest extends TestCase
     }
 
     #[Test]
+    #[DataProvider('stores')]
     #[Group('twig')]
-    public function an_error_page_drawn_after_the_session_is_closed_has_an_empty_token(): void
+    public function an_error_page_drawn_after_the_session_is_closed_has_an_empty_token(array $store): void
     {
         $this->sessionPath = "{$this->sessions}/missing";
-        $server = $this->server(twig: 'after', errorPages: true);
+        $server = $this->server($store, twig: 'after', errorPages: true);
 
         $response = $server->request('GET', '/visits', ['Accept: text/html']);
 
@@ -445,9 +468,10 @@ class SessionServerTest extends TestCase
     }
 
     #[Test]
-    public function an_empty_cookie_does_not_count_as_one(): void
+    #[DataProvider('stores')]
+    public function an_empty_cookie_does_not_count_as_one(array $store): void
     {
-        $response = $this->get($this->server(), '/echo-then-read', 'PHPSESSID=');
+        $response = $this->get($this->server($store), '/echo-then-read', 'PHPSESSID=');
 
         $this->assertSame('early{"user":null}', $response->body);
     }
@@ -461,12 +485,120 @@ class SessionServerTest extends TestCase
     }
 
     #[Test]
-    public function session_auto_start_is_rejected(): void
+    #[DataProvider('stores')]
+    public function session_auto_start_is_rejected(array $store): void
     {
-        $server = $this->server(phpOptions: ['session.auto_start=1']);
+        $server = $this->server($store, ['session.auto_start=1']);
 
         $this->get($server, '/plain');
 
         $this->assertStringContainsString('session.auto_start turned off', $server->log());
+    }
+
+    /** @return array<string, array{string}> */
+    public static function idsThatAreNotOfTheCache(): array
+    {
+        return ['made up' => [str_repeat('a', 32)], 'forbidden in a PSR-6 key' => ['{}()/\\@:']];
+    }
+
+    #[Test]
+    #[DataProvider('idsThatAreNotOfTheCache')]
+    public function an_id_that_is_not_in_the_cache_is_as_no_cookie(string $id): void
+    {
+        $server = $this->server(self::CACHE);
+
+        $read = $this->get($server, '/me', "PHPSESSID={$id}");
+        $this->assertSame(200, $read->status, $server->log());
+        $this->assertSame(['user' => null], $read->json());
+        $this->assertFalse($read->hasHeader('Set-Cookie'));
+        $this->assertSame([], $this->sessionFiles());
+
+        $written = $this->get($server, '/visits', "PHPSESSID={$id}");
+        $this->assertSame(200, $written->status, $server->log());
+        $this->assertMatchesRegularExpression('/^PHPSESSID=[0-9a-f]{32}$/', $this->cookie($written));
+        $this->assertNotSame("PHPSESSID={$id}", $this->cookie($written));
+    }
+
+    /** As two requests in parallel: the second still has the cookie from before the change of the first. */
+    #[Test]
+    public function a_change_in_the_cache_without_regenerate_keeps_the_session_of_the_cookie(): void
+    {
+        $server = $this->server(self::CACHE);
+        $logged = $this->cookie($this->post($server, '/login'));
+
+        $first = $this->get($server, '/visits', $logged);
+        $second = $this->get($server, '/visits', $logged);
+
+        $this->assertSame($logged, $this->cookie($first));
+        $this->assertSame(['visits' => 1], $first->json());
+        $this->assertSame(['visits' => 2], $second->json());
+        $this->assertSame(['user' => 'erick'], $this->get($server, '/me', $logged)->json());
+    }
+
+    /** A real failure of symfony/cache: a file where its directory has to be. It reads a miss and saves nothing. */
+    #[Test]
+    public function a_session_that_the_cache_does_not_save_is_a_500_without_cookie(): void
+    {
+        file_put_contents("{$this->sessions}/cache", '');
+        $server = $this->server(self::CACHE);
+
+        $response = $this->get($server, '/visits');
+
+        $this->assertSame(500, $response->status);
+        $this->assertFalse($response->hasHeader('Set-Cookie'));
+        $this->assertStringContainsString(
+            'The session could not be saved: the cache pool did not save it',
+            $server->log(),
+        );
+    }
+
+    /** @return array<string, array{string}> */
+    public static function waysToEmptyTheSession(): array
+    {
+        return ['clear()' => ['/clear'], 'a logout' => ['/logout']];
+    }
+
+    #[Test]
+    #[DataProvider('waysToEmptyTheSession')]
+    public function an_emptied_session_is_deleted_from_the_cache(string $path): void
+    {
+        $server = $this->server(self::CACHE);
+        $logged = $this->cookie($this->post($server, '/login'));
+        $this->assertCount(1, $this->sessionFiles());
+
+        $response = $this->post($server, $path, $logged);
+
+        $this->assertSame('PHPSESSID=', $this->cookie($response));
+        $this->assertStringContainsString('Max-Age=-', $response->header('Set-Cookie'));
+        $this->assertSame([], $this->sessionFiles());
+        $this->assertSame(['user' => null], $this->get($server, '/me', $logged)->json());
+    }
+
+    /** Unlike PHP's sessions, the cache saves them: only the headers, with the cookie, are lost. */
+    #[Test]
+    public function output_before_the_response_loses_the_cookie_but_not_the_session(): void
+    {
+        $server = $this->server(self::CACHE);
+        $lost = 'the status and headers of the response could not be sent';
+
+        $new = $this->get($server, '/echo-then-write');
+
+        $this->assertSame(200, $new->status);
+        $this->assertStringStartsWith('early', $new->body);
+        $this->assertFalse($new->hasHeader('Set-Cookie'));
+        $this->assertCount(1, $this->sessionFiles());
+        $this->assertStringContainsString($lost, $server->log());
+
+        $logged = $this->cookie($this->post($server, '/login'));
+        $this->assertSame('early[]', $this->get($server, '/read-echo-write', $logged)->body);
+        $this->assertSame(['user' => 'other'], $this->get($server, '/me', $logged)->json());
+    }
+
+    #[Test]
+    public function the_cache_does_not_turn_strict_mode_on(): void
+    {
+        $server = $this->server(self::CACHE, ['session.use_strict_mode=0']);
+        $response = $this->get($server, '/two-requests');
+        $this->assertSame(['second' => ['user' => null], 'strict' => '0'], $response->json());
     }
 }

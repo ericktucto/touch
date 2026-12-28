@@ -7,6 +7,8 @@ use InvalidArgumentException;
 use LogicException;
 use Mezzio\Flash\FlashMessageMiddleware;
 use Mezzio\Session\Ext\PhpSessionPersistence;
+use Mezzio\Session\Session;
+use Psr\Cache\CacheItemPoolInterface;
 use Psr\Container\ContainerInterface;
 use Touch\Core\Contracts\AbstractServiceProvider;
 use Touch\Http\Router;
@@ -18,12 +20,14 @@ use function DI\autowire;
 use function DI\get;
 
 /**
- * Sessions and flash messages with mezzio-session, on PHP's native session. The routes get them as attributes of the
- * request, `Mezzio\Session\SessionInterface` and `Mezzio\Flash\FlashMessagesInterface`, and the session is only
- * opened when one of them is used. Each request also has its CsrfToken, for CsrfMiddleware, and its PreviousForm, for
- * FormMiddleware, and with TwigProvider the templates have `csrf_token()`, `csrf_field()`, `old()` and `errors()`.
+ * Sessions and flash messages with mezzio-session, on PHP's native session or, with `persistence.cache`, in a PSR-6
+ * cache pool of the container. The routes get them as attributes of the request, `Mezzio\Session\SessionInterface` and
+ * `Mezzio\Flash\FlashMessagesInterface`, and the session is only opened when one of them is used. Each request also has
+ * its CsrfToken, for CsrfMiddleware, and its PreviousForm, for FormMiddleware, and with TwigProvider the templates
+ * have `csrf_token()`, `csrf_field()`, `old()` and `errors()`.
  *
- * It hooks into the router with Router::wrap() and turns `session.use_strict_mode` on.
+ * It hooks into the router with Router::wrap(). It needs `session.auto_start` off and, with PHP's sessions, turns
+ * `session.use_strict_mode` on.
  *
  * @api
  */
@@ -44,6 +48,8 @@ final class SessionProvider extends AbstractServiceProvider
 
     private const array EXT_OPTIONS = ['non_locking', 'delete_cookie_on_empty_session'];
 
+    private const array CACHE_OPTIONS = ['pool', 'lifetime'];
+
     private const array SAMESITE = ['strict', 'lax', 'none', ''];
 
     private const array CACHE_LIMITERS = ['nocache', 'private', 'private_no_expire', 'public', ''];
@@ -51,11 +57,14 @@ final class SessionProvider extends AbstractServiceProvider
     /**
      * @param array<string, mixed> $options Options of Mezzio\Session\Ext\PhpSessionPersistence: `name`,
      *        `cookie_lifetime`, `cookie_path`, `cookie_domain`, `cookie_secure`, `cookie_httponly`, `cookie_samesite`,
-     *        `cache_limiter`, `cache_expire` and `persistence` (`['ext' => ['non_locking' => bool,
-     *        'delete_cookie_on_empty_session' => bool]]`). What is not given comes from php.ini, except
-     *        `cookie_httponly` (true), `cookie_samesite` ('Lax') and `cookie_secure` ('auto': `Secure` only when the
-     *        request is https). `cookie_samesite` can be '' (not sent), and 'None' needs `cookie_secure` true.
-     *        An unknown option or an invalid value throws InvalidArgumentException when the application is created.
+     *        `cache_limiter`, `cache_expire` and `persistence`, which is `['ext' => ['non_locking' => bool,
+     *        'delete_cookie_on_empty_session' => bool]]` for PHP's sessions or `['cache' => ['pool' => string,
+     *        'lifetime' => int]]` for a cache: `pool` is the id of a PSR-6 pool in the container, and `lifetime` the
+     *        seconds a session lasts without being used (by default, `session.gc_maxlifetime`). What is not given
+     *        comes from php.ini, except `cookie_httponly` (true), `cookie_samesite` ('Lax') and `cookie_secure`
+     *        ('auto': `Secure` only when the request is https). `cookie_samesite` can be '' (not sent), and 'None'
+     *        needs `cookie_secure` true. An unknown option or an invalid value throws InvalidArgumentException when
+     *        the application is created.
      */
     public function __construct(private readonly array $options = []) {}
 
@@ -63,7 +72,12 @@ final class SessionProvider extends AbstractServiceProvider
     public function register(ContainerBuilder $builder): void
     {
         $this->assertKnownOptions();
-        $this->requirePackage(PhpSessionPersistence::class, 'mezzio/mezzio-session-ext');
+        if ($this->usesCache()) {
+            $this->requirePackage(Session::class, 'mezzio/mezzio-session');
+            $this->requirePackage(CacheItemPoolInterface::class, 'psr/cache');
+        } else {
+            $this->requirePackage(PhpSessionPersistence::class, 'mezzio/mezzio-session-ext');
+        }
         $this->requirePackage(FlashMessageMiddleware::class, 'mezzio/mezzio-flash');
         $options = [
             'cookie_httponly' => true,
@@ -87,17 +101,17 @@ final class SessionProvider extends AbstractServiceProvider
     #[\Override]
     public function boot(ContainerInterface $container): void
     {
+        // Also with a cache: PHP would open a session of its own on every request, with its cookie, its cache headers
+        // and its lock.
         if (filter_var(ini_get('session.auto_start'), FILTER_VALIDATE_BOOLEAN)) {
             throw new LogicException(
                 'SessionProvider needs session.auto_start turned off: PHP would open the session itself, before Touch',
             );
         }
-        // Without it PHP accepts any id the client makes up (session fixation).
-        if (ini_get('session.use_strict_mode') !== '1' && ini_set('session.use_strict_mode', '1') === false) {
-            throw new LogicException(
-                'SessionProvider could not turn session.use_strict_mode on: PHP does not allow it once output has '
-                . 'been sent or a session is active. Create the application before that, or set it in php.ini',
-            );
+        if ($this->usesCache()) {
+            $this->assertPoolExists($container);
+        } else {
+            $this->turnStrictModeOn();
         }
 
         /** @var Router $router */
@@ -107,19 +121,52 @@ final class SessionProvider extends AbstractServiceProvider
         $router->wrap($middleware);
     }
 
+    private function usesCache(): bool
+    {
+        $persistence = $this->options['persistence'] ?? [];
+
+        return is_array($persistence) && array_key_exists('cache', $persistence);
+    }
+
+    /** Only that it exists: making it here would do so also in the requests that do not use the session. */
+    private function assertPoolExists(ContainerInterface $container): void
+    {
+        /** @var array{cache: array{pool: string}} $persistence */
+        $persistence = $this->options['persistence'];
+        $pool = $persistence['cache']['pool'];
+        if (!$container->has($pool)) {
+            throw new InvalidArgumentException(
+                "SessionProvider option persistence.cache.pool: the container has no service '{$pool}'",
+            );
+        }
+    }
+
+    private function turnStrictModeOn(): void
+    {
+        // Without it PHP accepts any id the client makes up (session fixation).
+        if (ini_get('session.use_strict_mode') !== '1' && ini_set('session.use_strict_mode', '1') === false) {
+            throw new LogicException(
+                'SessionProvider could not turn session.use_strict_mode on: PHP does not allow it once output has '
+                . 'been sent or a session is active. Create the application before that, or set it in php.ini',
+            );
+        }
+    }
+
     private function assertKnownOptions(): void
     {
         $unknown = array_keys(array_diff_key($this->options, array_flip(self::OPTIONS)));
 
         $persistence = $this->options['persistence'] ?? [];
         if (is_array($persistence)) {
-            foreach (array_keys(array_diff_key($persistence, ['ext' => true])) as $key) {
+            foreach (array_keys(array_diff_key($persistence, ['ext' => true, 'cache' => true])) as $key) {
                 $unknown[] = "persistence.{$key}";
             }
-            $ext = $persistence['ext'] ?? [];
-            if (is_array($ext)) {
-                foreach (array_keys(array_diff_key($ext, array_flip(self::EXT_OPTIONS))) as $key) {
-                    $unknown[] = "persistence.ext.{$key}";
+            foreach (['ext' => self::EXT_OPTIONS, 'cache' => self::CACHE_OPTIONS] as $store => $known) {
+                $options = $persistence[$store] ?? [];
+                if (is_array($options)) {
+                    foreach (array_keys(array_diff_key($options, array_flip($known))) as $key) {
+                        $unknown[] = "persistence.{$store}.{$key}";
+                    }
                 }
             }
         }
@@ -180,6 +227,35 @@ final class SessionProvider extends AbstractServiceProvider
             if (!is_bool($value)) {
                 throw $this->invalid("persistence.ext.{$key}", 'a boolean', $value);
             }
+        }
+        if (array_key_exists('cache', $persistence)) {
+            if (array_key_exists('ext', $persistence)) {
+                throw new InvalidArgumentException(
+                    'SessionProvider options persistence.ext and persistence.cache cannot be used together',
+                );
+            }
+            $this->assertValidCache($persistence['cache']);
+        }
+    }
+
+    private function assertValidCache(mixed $cache): void
+    {
+        if (!is_array($cache)) {
+            throw $this->invalid('persistence.cache', 'an array', $cache);
+        }
+        $pool = $cache['pool'] ?? null;
+        if (!is_string($pool) || $pool === '') {
+            throw $this->invalid('persistence.cache.pool', 'the id of a service of the container', $pool);
+        }
+        if (array_key_exists('lifetime', $cache) && (!is_int($cache['lifetime']) || $cache['lifetime'] <= 0)) {
+            throw $this->invalid('persistence.cache.lifetime', 'an integer greater than 0', $cache['lifetime']);
+        }
+        // The default: with it, no session would last.
+        if (!array_key_exists('lifetime', $cache) && (int) ini_get('session.gc_maxlifetime') <= 0) {
+            throw new InvalidArgumentException(
+                'SessionProvider needs the option persistence.cache.lifetime: session.gc_maxlifetime, its default, '
+                . 'is not greater than 0',
+            );
         }
     }
 

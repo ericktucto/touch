@@ -220,7 +220,7 @@ Each [plugin](#plugins) needs its own package, which is not installed with Touch
 | [Twig](#twig) | [twig/twig][twig-doc] | HTML templates |
 | [Eloquent](#eloquent) | [illuminate/database][eloquent-doc] | Laravel's ORM |
 | [Clockwork](#clockwork) | [itsgoingd/clockwork][clockwork-doc] (dev) | Debugger |
-| [Sessions](#sessions) | [mezzio/mezzio-session-ext][session-doc] and [mezzio/mezzio-flash][flash-doc] | Sessions and flash messages |
+| [Sessions](#sessions) | [mezzio/mezzio-session-ext][session-doc] (or a [PSR-6 cache](#sessions-in-a-cache)) and [mezzio/mezzio-flash][flash-doc] | Sessions and flash messages |
 
 ## Service providers
 A service provider hooks into the kernel lifecycle. Extend `Touch\Core\Contracts\AbstractServiceProvider` and
@@ -545,8 +545,9 @@ Clockwork exposes the data of every request, including database queries and head
 production.
 
 ### Sessions
-Sessions and flash messages, with [mezzio-session][session-doc] and [mezzio-flash][flash-doc] on PHP's native session.
-Install the packages and add the provider before `Application::create()`:
+Sessions and flash messages, with [mezzio-session][session-doc] and [mezzio-flash][flash-doc], on PHP's native session
+or [in a cache](#sessions-in-a-cache). For PHP's sessions, install the packages and add the provider before
+`Application::create()`:
 
 ```bash
 composer require mezzio/mezzio-session-ext mezzio/mezzio-flash
@@ -641,11 +642,14 @@ except these defaults of Touch:
 | `cookie_samesite` | `'Lax'` | `'Strict'`, `'Lax'`, `'None'` (needs `cookie_secure: true`) or `''` to not send it |
 | `cache_limiter` | `session.cache_limiter` | `'nocache'`, `'private'`, `'private_no_expire'`, `'public'` or `''`: cache headers of the responses that use the session |
 | `cache_expire` | `session.cache_expire` | Minutes, for the `public` and `private` cache limiters |
-| `persistence` | | `['ext' => ['non_locking' => bool, 'delete_cookie_on_empty_session' => bool]]` |
+| `persistence.ext` | | PHP's sessions: `['non_locking' => bool, 'delete_cookie_on_empty_session' => bool]` |
+| `persistence.cache.pool` | | [Sessions in a cache](#sessions-in-a-cache): id of a PSR-6 pool in the container (required there) |
+| `persistence.cache.lifetime` | `session.gc_maxlifetime` | Seconds a session in the cache lasts without being used, more than `0` |
 
-An unknown option or an invalid value throws `InvalidArgumentException` when the application is created. The numbers
-are integers, 0 or more, and `cookie_httponly` and the keys of `persistence.ext` are booleans. `'None'` needs
-`cookie_secure => true` (not `'auto'`) because browsers drop a `SameSite=None` cookie without `Secure`.
+An unknown option or an invalid value throws `InvalidArgumentException` when the application is created, and so does
+giving both `persistence.ext` and `persistence.cache`. The numbers are integers, 0 or more, and `cookie_httponly` and
+the keys of `persistence.ext` are booleans. `'None'` needs `cookie_secure => true` (not `'auto'`) because browsers drop
+a `SameSite=None` cookie without `Secure`.
 
 If PHP cannot open or save the session (a `session.save_path` that does not exist, Redis down...), the request answers
 `500`, without the session cookie, and the error is logged.
@@ -656,17 +660,76 @@ $kernel->addProvider(new SessionProvider(['name' => 'app', 'cookie_secure' => tr
 
 - `cookie_secure: 'auto'` depends on the scheme PHP sees. Behind a proxy that terminates TLS, PHP sees `http`: set it
   to `true`.
-- The plugin turns `session.use_strict_mode` on, so that PHP does not accept a session id made up by a client.
-  `session.auto_start` must be off.
-- `php.ini` says where the sessions are saved and how long they last (`session.save_handler`, `session.save_path`,
+- With PHP's sessions, the plugin turns `session.use_strict_mode` on, so that PHP does not accept a session id made up
+  by a client. `session.auto_start` must be off.
+- `php.ini` says where PHP's sessions are saved and how long they last (`session.save_handler`, `session.save_path`,
   `session.gc_maxlifetime`).
-- PHP locks the session during the request: a slow request holds back the others of the same user that use it. With
+- PHP locks its session during the request: a slow request holds back the others of the same user that use it. With
   `persistence.ext.non_locking` it is read without keeping the lock, and then two requests can overwrite each other's
   changes.
-- Do not print anything (`echo`, `dump()`...) before using the session. Without `output_buffering`, PHP cannot open a
+- Do not print anything (`echo`, `dump()`...) before using the session. Without `output_buffering`, PHP cannot open its
   session once output has started, so Touch throws a `LogicException` with the file and line where it started.
 
 If a package is missing, the provider throws `MissingPackageException` when the application boots.
+
+#### Sessions in a cache
+With `persistence.cache`, the sessions are kept in a [PSR-6][psr6] cache pool instead of in PHP's sessions. Everything
+above works the same: flash messages, CSRF, forms and Clockwork. It needs `mezzio-session` and an implementation of
+PSR-6, such as [Symfony Cache][symfony-cache], but not `mezzio-session-ext`:
+
+```bash
+composer require mezzio/mezzio-session mezzio/mezzio-flash symfony/cache
+```
+
+The pool is a service of the container, so you configure it as any other, for example in a file of the
+[`definitions`](#3-optional-config-keys) config key (or in the `register()` of a [provider](#service-providers)):
+
+```php
+<?php
+// definitions.php, next to config.yml
+use Symfony\Component\Cache\Adapter\FilesystemAdapter;
+
+use function DI\create;
+
+return [
+    // or a RedisAdapter, a PdoAdapter...
+    'sessions.pool' => create(FilesystemAdapter::class)->constructor('sessions', 0, __DIR__ . '/var/cache'),
+];
+```
+
+```php
+$kernel->addProvider(new SessionProvider(['persistence' => ['cache' => [
+    'pool' => 'sessions.pool',
+    'lifetime' => 7200,
+]]]));
+```
+
+The cookie and cache header options are the same, with the same defaults. What changes:
+
+- **No locking.** Two requests of the same session at the same time can overwrite each other's changes, as with
+  `non_locking`. A request that ends after a logout of the same session does not save it again, which makes it less
+  likely to bring it back, but not impossible: PSR-6 cannot close the gap between reading and saving.
+- **A write per request.** A session lasts `lifetime` seconds since it was last used, and PSR-6 cannot extend that
+  without writing, so each request that uses the session saves it, even when it did not change.
+- **Use a pool of its own**: `clear()` on a cache shared with the rest of the application would end every session.
+- **No PHP sessions nor `$_SESSION`.** It calls no `session_*()` function, so it also works in a process that serves
+  many requests (RoadRunner, Swoole, FrankenPHP's worker mode). `session.auto_start` still has to be off: PHP would open
+  a session of its own on every request.
+- **Only its own ids.** A cookie that is not 32 hexadecimal characters, or whose id is not in the pool, is as no
+  cookie, and the first write makes a new id. After that it only changes with `regenerate()`. The keys in the pool are
+  `touch.session.` and a hash of the id, so the ids do not end up in the logs of the pool.
+- **An empty session is not kept**: it is deleted from the pool and its cookie is sent expired.
+- **Failures.** If the pool throws, or does not save or delete, the request answers `500` without the session cookie
+  and the error is logged.
+- **Output printed before the response** (`echo`, `dump()`...) does not stop the session from being saved. Without
+  `output_buffering`, though, PHP cannot send the headers then, and Touch logs it. A new cookie never reaches the
+  client: after a `regenerate()`, such as a login, the old session is already deleted, so the user ends up logged out.
+
+**What the pool does not report cannot be detected.** Symfony Cache, for one, catches the errors of a read (Redis down,
+say) and returns a miss: the request answers as usual with an empty session, as if the user had logged out (and a
+`CsrfMiddleware` answers `403`). Its failed writes and deletes are reported, so a request that saves the session answers
+`500`. It only logs those errors to the logger given to the pool with `setLogger()`: give it one, or a read that fails
+leaves no trace.
 
 #### CSRF protection
 Put `CsrfMiddleware` on the routes or groups with forms. Every request that is not `GET`, `HEAD`, `OPTIONS` or `TRACE`
@@ -1256,6 +1319,8 @@ Three members of these classes are `@internal`: `Application::__construct()` (cr
 [twig-doc]: https://twig.symfony.com/
 [clockwork-doc]: https://underground.works/clockwork/
 [session-doc]: https://docs.mezzio.dev/mezzio-session/
+[psr6]: https://www.php-fig.org/psr/psr-6/
+[symfony-cache]: https://symfony.com/doc/current/components/cache.html
 [flash-doc]: https://docs.mezzio.dev/mezzio-flash/
 [valitron-doc]: https://github.com/vlucas/valitron
 [valitron-rules]: https://github.com/vlucas/valitron#built-in-validation-rules

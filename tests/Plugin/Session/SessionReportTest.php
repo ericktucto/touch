@@ -2,6 +2,7 @@
 
 namespace Touch\Tests\Plugin\Session;
 
+use DI\Container;
 use GuzzleHttp\Psr7\ServerRequest;
 use Mezzio\Session\Ext\PhpSessionPersistence;
 use Mezzio\Session\SessionInterface;
@@ -19,10 +20,13 @@ use Touch\Plugin\Session\SessionReport;
 use Touch\Plugin\Session\SessionReporter;
 use Touch\Tests\Integration\BuiltInServer;
 use Touch\Tests\Integration\BuiltInServerResponse;
+use Touch\Tests\Plugin\Fixtures\Session\SessionDirectory;
 
 /** What SessionReporter gives its listeners, end to end: the fixture writes each report to a file. */
 class SessionReportTest extends TestCase
 {
+    use SessionDirectory;
+
     private const string FIXTURE = __DIR__ . '/../Fixtures/SessionServer';
 
     /** The report of a request that did not open the session, with the locking of PHP. */
@@ -56,11 +60,7 @@ class SessionReportTest extends TestCase
     {
         $this->server?->stop();
         $this->server = null;
-        array_map('unlink', glob("{$this->sessions}/sess_*") ?: []);
-        if (is_file($this->reports)) {
-            unlink($this->reports);
-        }
-        rmdir($this->sessions);
+        self::removeDirectory($this->sessions);
     }
 
     /** @param array<string, mixed> $options */
@@ -121,6 +121,7 @@ class SessionReportTest extends TestCase
         return [
             'locking' => [[], false],
             'non_locking' => [['persistence' => ['ext' => ['non_locking' => true]]], true],
+            'cache' => [self::CACHE, true],
         ];
     }
 
@@ -325,7 +326,7 @@ class SessionReportTest extends TestCase
         $reporter->listen(function (SessionReport $report) use (&$reports): void {
             $reports[] = $report;
         });
-        $middleware = new Middleware([], new RequestHolder(), $reporter);
+        $middleware = new Middleware([], new RequestHolder(), $reporter, new Container());
         $handler = new class implements RequestHandlerInterface {
             public function handle(ServerRequestInterface $request): ResponseInterface
             {

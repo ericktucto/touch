@@ -3,6 +3,7 @@
 namespace Touch\Plugin\Session;
 
 use DI\Container;
+use LogicException;
 use Mezzio\Flash\FlashMessageMiddleware;
 use Mezzio\Flash\FlashMessagesInterface;
 use Mezzio\Session\Ext\PhpSessionPersistence;
@@ -10,6 +11,8 @@ use Mezzio\Session\Ext\PhpSessionPersistenceFactory;
 use Mezzio\Session\SessionIdentifierAwareInterface;
 use Mezzio\Session\SessionInterface;
 use Mezzio\Session\SessionMiddleware;
+use Psr\Cache\CacheItemPoolInterface;
+use Psr\Container\ContainerInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
@@ -39,6 +42,7 @@ final class Middleware implements MiddlewareInterface
         private readonly array $options,
         private readonly RequestHolder $holder,
         private readonly SessionReporter $reporter,
+        private readonly ContainerInterface $container,
     ) {}
 
     #[\Override]
@@ -50,14 +54,7 @@ final class Middleware implements MiddlewareInterface
         }
 
         $reporting = $this->reporter->isListening();
-        $persistence = new Persistence(
-            $this->mezzio[(int) !empty($options['cookie_secure'])] ??= self::mezzio($options),
-            (string) ($options['name'] ?? ini_get('session.name')),
-            !empty($options['persistence']['ext']['non_locking']),
-            (string) ($options['cache_limiter'] ?? ini_get('session.cache_limiter')),
-            (int) ($options['cache_expire'] ?? ini_get('session.cache_expire')),
-            $reporting,
-        );
+        $persistence = $this->persistence($options, $reporting);
         $flash = new FlashMessageMiddleware(LazyFlashMessages::class, attributeKey: FlashMessagesInterface::class);
 
         // Runs inside FlashMessageMiddleware and SessionMiddleware: around the route, before the session is saved.
@@ -73,7 +70,7 @@ final class Middleware implements MiddlewareInterface
             public ?LazyFlashMessages $flashOfForm = null;
 
             public function __construct(
-                private readonly Persistence $persistence,
+                private readonly TrackedPersistence $persistence,
                 private readonly RequestHolder $holder,
                 private readonly RequestHandlerInterface $handler,
                 private readonly string $formSessionKey,
@@ -134,8 +131,8 @@ final class Middleware implements MiddlewareInterface
             return $response;
         } finally {
             // Only an exception leaves it open. Do not save half made changes, nor leave them to the next request of
-            // a process that serves many.
-            if (session_status() === PHP_SESSION_ACTIVE) {
+            // a process that serves many. With a cache, PHP's sessions are not Touch's to close.
+            if ($persistence instanceof Persistence && session_status() === PHP_SESSION_ACTIVE) {
                 session_abort();
                 $_SESSION = [];
             }
@@ -154,13 +151,15 @@ final class Middleware implements MiddlewareInterface
 
     /** Only reads what the request opened and loaded: it never opens the session. */
     private function summary(
-        Persistence $persistence,
+        TrackedPersistence $persistence,
         ?SessionInterface $session,
         ?LazyFlashMessages $messages,
         ?LazyFlashMessages $flashOfForm,
         bool $failed,
     ): SessionReport {
-        $nonLocking = !empty($this->options['persistence']['ext']['non_locking']);
+        // A cache has no locks.
+        $nonLocking = isset($this->options['persistence']['cache'])
+            || !empty($this->options['persistence']['ext']['non_locking']);
         if ($session === null || !$persistence->isUsed()) {
             return new SessionReport(failed: $failed, nonLocking: $nonLocking);
         }
@@ -195,6 +194,42 @@ final class Middleware implements MiddlewareInterface
             formNow: $formNow,
             formNext: $forms[SessionKeys::PREVIOUS_FORM]['value'] ?? null,
         );
+    }
+
+    /** @param array<string, mixed> $options The options of this request. */
+    private function persistence(array $options, bool $reporting): TrackedPersistence
+    {
+        if (isset($options['persistence']['cache'])) {
+            /** @var string $id */
+            $id = $options['persistence']['cache']['pool'];
+
+            // The pool is only asked for when a session needs it.
+            return new CachePersistence(fn(): CacheItemPoolInterface => $this->pool($id), $options, $reporting);
+        }
+
+        return new Persistence(
+            $this->mezzio[(int) !empty($options['cookie_secure'])] ??= self::mezzio($options),
+            (string) ($options['name'] ?? ini_get('session.name')),
+            !empty($options['persistence']['ext']['non_locking']),
+            (string) ($options['cache_limiter'] ?? ini_get('session.cache_limiter')),
+            (int) ($options['cache_expire'] ?? ini_get('session.cache_expire')),
+            $reporting,
+        );
+    }
+
+    /** @throws LogicException if the service is not a PSR-6 pool */
+    private function pool(string $id): CacheItemPoolInterface
+    {
+        /** @var mixed $pool */
+        $pool = $this->container->get($id);
+        if (!$pool instanceof CacheItemPoolInterface) {
+            throw new LogicException(
+                "SessionProvider option persistence.cache.pool: the service '{$id}' must be a "
+                . CacheItemPoolInterface::class . ', got ' . get_debug_type($pool),
+            );
+        }
+
+        return $pool;
     }
 
     /** @param array<string, mixed> $options */

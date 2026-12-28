@@ -16,6 +16,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Touch\Application;
 use Touch\Core\Contracts\ServiceProvider;
 use Touch\Core\Kernel;
@@ -31,6 +32,8 @@ use Touch\Plugin\Whoops\WhoopsProvider;
 use Touch\Tests\Plugin\Fixtures\Eloquent\User;
 use Twig\Environment;
 use Whoops\Run;
+
+use function DI\create;
 
 /**
  * Every plugin with the compiled container of PHP-DI (`enableCompilation()`). PHP-DI copies the code of each closure
@@ -72,9 +75,15 @@ class CompiledContainerTest extends TestCase
     // class name in one process would share the first one: each application needs its own class name.
     private function app(string $fixture, ServiceProvider ...$providers): Application
     {
+        return $this->appWith($fixture, [], ...$providers);
+    }
+
+    /** @param array<string, mixed> $definitions */
+    private function appWith(string $fixture, array $definitions, ServiceProvider ...$providers): Application
+    {
         $kernel = new Kernel(__DIR__ . "/Fixtures/{$fixture}.yml");
         $kernel->getBuilder()
-            ->addDefinitions([LoggerInterface::class => new NullLogger()])
+            ->addDefinitions([LoggerInterface::class => new NullLogger(), ...$definitions])
             ->enableCompilation($this->cache, 'CompiledContainer' . bin2hex(random_bytes(6)));
         $kernel->addProvider(...$providers);
 
@@ -247,6 +256,22 @@ class CompiledContainerTest extends TestCase
         $response = $app->handle(new ServerRequest('GET', '/api'));
 
         $this->assertSame('{"session":true}', (string) $response->getBody());
+    }
+
+    #[Test]
+    public function sessions_reach_the_routes_with_a_cache(): void
+    {
+        $provider = new SessionProvider(['persistence' => ['cache' => ['pool' => 'sessions', 'lifetime' => 60]]]);
+        $app = $this->appWith('production', ['sessions' => create(ArrayAdapter::class)], $provider);
+        $app->route()->get('/api', function (ServerRequestInterface $request) {
+            $request->getAttribute(SessionInterface::class)->set('user', 'ana');
+            return ['ok' => true];
+        });
+
+        $response = $app->handle(new ServerRequest('GET', '/api'));
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertStringStartsWith(ini_get('session.name') . '=', $response->getHeaderLine('Set-Cookie'));
     }
 
     #[Test]

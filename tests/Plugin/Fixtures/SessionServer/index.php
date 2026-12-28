@@ -10,10 +10,14 @@
  * saves what it records in the directory of TOUCH_SESSION_CLOCKWORK_DIR. With TOUCH_SESSION_REPORTS (a file) it
  * listens to SessionReporter and appends each report to that file, a JSON line each. A request with the
  * X-Test-Write-Fails header opens its session but cannot write it.
+ *
+ * With `persistence.cache` in the options the pool is the `sessions` service: a FilesystemAdapter in the `cache`
+ * directory of TOUCH_SESSION_DIR. If that directory ends in `/missing`, it is a pool that can neither read nor write.
  */
 
 use Mezzio\Flash\FlashMessagesInterface;
 use Mezzio\Session\SessionInterface;
+use Symfony\Component\Cache\Adapter\FilesystemAdapter;
 use Touch\Application;
 use Touch\Core\Kernel;
 use Touch\Http\Request;
@@ -28,6 +32,9 @@ use Touch\Plugin\Session\SessionReport;
 use Touch\Plugin\Session\SessionReporter;
 use Touch\Plugin\Twig\EngineTemplate;
 use Touch\Plugin\Twig\TwigProvider;
+use Touch\Tests\Plugin\Fixtures\Session\SpyPool;
+
+use function DI\factory;
 
 require dirname(__DIR__, 4) . '/vendor/autoload.php';
 
@@ -65,6 +72,21 @@ if ($clockwork !== '') {
     $providers = $clockwork === 'before' ? [$clockworkProvider, ...$providers] : [...$providers, $clockworkProvider];
 }
 $kernel->addProvider(...$providers);
+$kernel->getBuilder()->addDefinitions(['sessions' => factory(function () {
+    $directory = (string) getenv('TOUCH_SESSION_DIR');
+    if (str_ends_with($directory, '/missing')) {
+        $pool = new SpyPool();
+        $pool->getThrows = true;
+        $pool->saveFails = true;
+        return $pool;
+    }
+    $pool = new FilesystemAdapter(directory: "{$directory}/cache");
+    if (isset($_SERVER['HTTP_X_TEST_WRITE_FAILS'])) {
+        $pool = new SpyPool($pool);
+        $pool->saveFails = true;
+    }
+    return $pool;
+})]);
 $app = Application::create($kernel);
 $reports = (string) getenv('TOUCH_SESSION_REPORTS');
 if ($reports !== '') {
@@ -110,6 +132,10 @@ $app->route()->post('/logout', function (Request $request) use ($session) {
     $session($request)->regenerate();
     return ['ok' => true];
 });
+$app->route()->post('/clear', function (Request $request) use ($session) {
+    $session($request)->clear();
+    return ['ok' => true];
+});
 $app->route()->post('/flash', function (Request $request) use ($flash) {
     $flash($request)->flash('notice', 'Saved');
     return Response::redirect('/flash', 303);
@@ -142,6 +168,12 @@ $app->route()->map(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], '/protected', fn()
     ->lazyMiddleware(CsrfMiddleware::class);
 $app->route()->post('/protected-login', function (Request $request) use ($session) {
     $session($request)->regenerate();
+    return ['ok' => true];
+})->lazyMiddleware(CsrfMiddleware::class);
+// As /protected-login, with something in the session: an empty one is not kept in the cache.
+$app->route()->post('/protected-sign-in', function (Request $request) use ($session) {
+    $session($request)->regenerate();
+    $session($request)->set('user', 'erick');
     return ['ok' => true];
 })->lazyMiddleware(CsrfMiddleware::class);
 $app->route()->post('/login-page', function (Request $request) use ($session, $token) {

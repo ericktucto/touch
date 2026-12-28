@@ -8,10 +8,16 @@ use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Touch\Tests\Integration\BuiltInServer;
 use Touch\Tests\Integration\BuiltInServerResponse;
+use Touch\Tests\Plugin\Fixtures\Session\SessionDirectory;
 
 /** End to end: FormMiddleware and PreviousForm, with a real session. */
 class FormServerTest extends TestCase
 {
+    use SessionDirectory;
+
+    /** Options of SessionProvider: CacheFormServerTest runs these tests with the sessions in a cache. */
+    protected const array OPTIONS = [];
+
     private const string FIXTURE = __DIR__ . '/../Fixtures/SessionServer';
 
     private static BuiltInServer $server;
@@ -22,6 +28,7 @@ class FormServerTest extends TestCase
         self::$sessions = sys_get_temp_dir() . '/touch-forms-' . bin2hex(random_bytes(6));
         mkdir(self::$sessions, 0o700);
         putenv('TOUCH_SESSION_DIR=' . self::$sessions);
+        putenv('TOUCH_SESSION_OPTIONS=' . json_encode((object) static::OPTIONS));
         try {
             self::$server = BuiltInServer::start(self::FIXTURE);
         } catch (RuntimeException $exception) {
@@ -30,14 +37,14 @@ class FormServerTest extends TestCase
             throw $exception;
         } finally {
             putenv('TOUCH_SESSION_DIR');
+            putenv('TOUCH_SESSION_OPTIONS');
         }
     }
 
     public static function tearDownAfterClass(): void
     {
         self::$server->stop();
-        array_map('unlink', glob(self::$sessions . '/sess_*') ?: []);
-        rmdir(self::$sessions);
+        self::removeDirectory(self::$sessions);
     }
 
     /** @param array<string, string> $fields */
@@ -113,11 +120,13 @@ class FormServerTest extends TestCase
     {
         putenv('TOUCH_SESSION_DIR=' . self::$sessions);
         putenv('TOUCH_SESSION_TWIG=before');
+        putenv('TOUCH_SESSION_OPTIONS=' . json_encode((object) static::OPTIONS));
         try {
             $server = BuiltInServer::start(self::FIXTURE);
         } finally {
             putenv('TOUCH_SESSION_DIR');
             putenv('TOUCH_SESSION_TWIG');
+            putenv('TOUCH_SESSION_OPTIONS');
         }
         try {
             $post = $server->request(

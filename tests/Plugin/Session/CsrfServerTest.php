@@ -8,10 +8,16 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Touch\Tests\Integration\BuiltInServer;
 use Touch\Tests\Integration\BuiltInServerResponse;
+use Touch\Tests\Plugin\Fixtures\Session\SessionDirectory;
 
 /** End to end: CsrfMiddleware and the token, with a real session. */
 class CsrfServerTest extends TestCase
 {
+    use SessionDirectory;
+
+    /** Options of SessionProvider: CacheCsrfServerTest runs these tests with the sessions in a cache. */
+    protected const array OPTIONS = [];
+
     private const string FIXTURE = __DIR__ . '/../Fixtures/SessionServer';
 
     private static BuiltInServer $server;
@@ -27,14 +33,13 @@ class CsrfServerTest extends TestCase
     public static function tearDownAfterClass(): void
     {
         self::$server->stop();
-        array_map('unlink', glob(self::$sessions . '/sess_*') ?: []);
-        rmdir(self::$sessions);
+        self::removeDirectory(self::$sessions);
     }
 
     /** @param array<string, mixed> $options Options of SessionProvider. */
     private static function start(string $twig, array $options = []): BuiltInServer
     {
-        putenv('TOUCH_SESSION_OPTIONS=' . json_encode((object) $options));
+        putenv('TOUCH_SESSION_OPTIONS=' . json_encode((object) [...static::OPTIONS, ...$options]));
         putenv('TOUCH_SESSION_DIR=' . self::$sessions);
         putenv("TOUCH_SESSION_TWIG={$twig}");
         try {
@@ -143,24 +148,28 @@ class CsrfServerTest extends TestCase
         $this->assertSame(200, $this->send('POST', $cookie, field: $token)->status);
     }
 
-    /** @return array<string, array{array<string, mixed>}> */
+    /**
+     * PHP's sessions keep the one of a login that saves nothing; the cache does not.
+     *
+     * @return array<string, array{array<string, mixed>, string}> the options and the path of the login
+     */
     public static function lockingModes(): array
     {
         return [
-            'locking' => [[]],
-            'non_locking' => [['persistence' => ['ext' => ['non_locking' => true]]]],
+            'locking' => [[], '/protected-login'],
+            'non_locking' => [['persistence' => ['ext' => ['non_locking' => true]]], '/protected-login'],
         ];
     }
 
     #[Test]
     #[DataProvider('lockingModes')]
-    public function a_login_changes_the_token(array $options): void
+    public function a_login_changes_the_token(array $options, string $path): void
     {
         $server = self::start('', $options);
         try {
             [$cookie, $old] = $this->form($server);
 
-            $login = $this->send('POST', $cookie, field: $old, path: '/protected-login', server: $server);
+            $login = $this->send('POST', $cookie, field: $old, path: $path, server: $server);
 
             $this->assertSame(200, $login->status);
             $logged = $this->cookie($login);

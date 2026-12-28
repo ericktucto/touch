@@ -7,10 +7,18 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Touch\Tests\Integration\BuiltInServer;
 use Touch\Tests\Integration\BuiltInServerResponse;
+use Touch\Tests\Plugin\Fixtures\Session\SessionDirectory;
 
 /** What Clockwork records of the sessions, end to end and in both orders of the two providers. */
 class ClockworkSessionTest extends TestCase
 {
+    use SessionDirectory;
+
+    /** Options of SessionProvider: CacheClockworkSessionTest runs these tests with the sessions in a cache. */
+    protected const array OPTIONS = [];
+
+    protected const string NON_LOCKING = 'no';
+
     private const string FIXTURE = __DIR__ . '/../Fixtures/SessionServer';
 
     private ?BuiltInServer $server = null;
@@ -26,15 +34,7 @@ class ClockworkSessionTest extends TestCase
     {
         $this->server?->stop();
         $this->server = null;
-        $clockwork = "{$this->sessions}/clockwork";
-        if (is_dir($clockwork)) {
-            foreach (array_diff(scandir($clockwork) ?: [], ['.', '..']) as $file) {
-                unlink("{$clockwork}/{$file}");
-            }
-            rmdir($clockwork);
-        }
-        array_map('unlink', glob("{$this->sessions}/sess_*") ?: []);
-        rmdir($this->sessions);
+        self::removeDirectory($this->sessions);
     }
 
     /** @return array<string, array{string}> */
@@ -51,12 +51,14 @@ class ClockworkSessionTest extends TestCase
         putenv("TOUCH_SESSION_CLOCKWORK={$order}");
         putenv("TOUCH_SESSION_CLOCKWORK_DIR={$this->sessions}/clockwork");
         putenv('TOUCH_SESSION_DIR=' . ($savePath ?? $this->sessions));
+        putenv('TOUCH_SESSION_OPTIONS=' . json_encode((object) static::OPTIONS));
         try {
             return $this->server = BuiltInServer::start(self::FIXTURE, ['output_buffering=0']);
         } finally {
             putenv('TOUCH_SESSION_CLOCKWORK');
             putenv('TOUCH_SESSION_CLOCKWORK_DIR');
             putenv('TOUCH_SESSION_DIR');
+            putenv('TOUCH_SESSION_OPTIONS');
         }
     }
 
@@ -148,7 +150,7 @@ class ClockworkSessionTest extends TestCase
                 'ID' => substr($cookie, strlen('PHPSESSID=')),
                 'Regenerated' => 'yes',
                 'Saved' => 'yes',
-                'Non-locking' => 'no',
+                'Non-locking' => static::NON_LOCKING,
             ],
             $this->state($tables),
         );

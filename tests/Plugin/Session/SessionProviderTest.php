@@ -2,21 +2,30 @@
 
 namespace Touch\Tests\Plugin\Session;
 
+use ArrayObject;
 use GuzzleHttp\Psr7\ServerRequest;
 use InvalidArgumentException;
 use Mezzio\Flash\FlashMessagesInterface;
 use Mezzio\Session\SessionInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ServerRequestInterface;
+use Psr\Log\AbstractLogger;
+use Psr\Log\LoggerInterface;
+use Stringable;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Touch\Application;
 use Touch\Core\Contracts\ServiceProvider;
 use Touch\Core\Kernel;
 use Touch\Plugin\Session\SessionProvider;
 use Touch\Plugin\Twig\TwigProvider;
 use Twig\Environment;
+
+use function DI\create;
+use function DI\factory;
 
 class SessionProviderTest extends TestCase
 {
@@ -47,6 +56,7 @@ class SessionProviderTest extends TestCase
             'option' => [['cookie_same_site' => 'Lax'], 'cookie_same_site'],
             'persistence' => [['persistence' => ['redis' => []]], 'persistence.redis'],
             'ext' => [['persistence' => ['ext' => ['non_lock' => true]]], 'persistence.ext.non_lock'],
+            'cache' => [['persistence' => ['cache' => ['pool' => 'x', 'ttl' => 1]]], 'persistence.cache.ttl'],
         ];
     }
 
@@ -203,5 +213,129 @@ class SessionProviderTest extends TestCase
         $app->route()->get('/api', fn() => ['ok' => true]);
 
         $this->assertSame(200, $app->handle(new ServerRequest('GET', '/api'))->getStatusCode());
+    }
+
+    /**
+     * An application with sessions in a cache.
+     *
+     * @param array<string, mixed> $definitions
+     * @param array<string, mixed> $cache The `persistence.cache` option.
+     */
+    private function cached(array $definitions, array $cache = ['pool' => 'sessions']): Application
+    {
+        $kernel = new Kernel(__DIR__ . '/../Fixtures/production.yml');
+        $kernel->getBuilder()->addDefinitions($definitions);
+        $kernel->addProvider(new SessionProvider(['persistence' => ['cache' => $cache]]));
+        return Application::create($kernel);
+    }
+
+    /** @return array<string, array{mixed, string}> */
+    public static function invalidCacheOptions(): array
+    {
+        return [
+            'not an array' => [true, 'persistence.cache'],
+            'null' => [null, 'persistence.cache'],
+            'no pool' => [[], 'persistence.cache.pool'],
+            'empty pool' => [['pool' => ''], 'persistence.cache.pool'],
+            'pool object' => [['pool' => new ArrayObject()], 'persistence.cache.pool'],
+            'lifetime 0' => [['pool' => 'sessions', 'lifetime' => 0], 'persistence.cache.lifetime'],
+            'negative lifetime' => [['pool' => 'sessions', 'lifetime' => -1], 'persistence.cache.lifetime'],
+            'lifetime as text' => [['pool' => 'sessions', 'lifetime' => '60'], 'persistence.cache.lifetime'],
+            'lifetime null' => [['pool' => 'sessions', 'lifetime' => null], 'persistence.cache.lifetime'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('invalidCacheOptions')]
+    public function an_invalid_cache_option_is_rejected(mixed $cache, string $key): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("Invalid SessionProvider option {$key}: it must be ");
+
+        $this->app(new SessionProvider(['persistence' => ['cache' => $cache]]));
+    }
+
+    #[Test]
+    #[RunInSeparateProcess]
+    public function without_lifetime_session_gc_maxlifetime_has_to_be_greater_than_0(): void
+    {
+        ini_set('session.gc_maxlifetime', '0');
+        $pool = ['sessions' => create(ArrayAdapter::class)];
+        $this->cached($pool, ['pool' => 'sessions', 'lifetime' => 60]);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('needs the option persistence.cache.lifetime');
+
+        $this->cached($pool);
+    }
+
+    #[Test]
+    public function the_two_persistences_do_not_go_together(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('persistence.ext and persistence.cache cannot be used together');
+
+        $this->app(new SessionProvider(['persistence' => ['ext' => [], 'cache' => ['pool' => 'sessions']]]));
+    }
+
+    #[Test]
+    public function the_pool_has_to_be_in_the_container(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("persistence.cache.pool: the container has no service 'sessions'");
+
+        $this->cached([]);
+    }
+
+    #[Test]
+    public function the_pool_is_only_made_for_a_request_that_needs_it(): void
+    {
+        $made = new ArrayObject();
+        $app = $this->cached(['sessions' => factory(function () use ($made): ArrayAdapter {
+            $made[] = true;
+            return new ArrayAdapter();
+        })], ['pool' => 'sessions', 'lifetime' => 60]);
+        $app->route()->get('/api', fn() => ['ok' => true]);
+        $app->route()->get('/write', function (ServerRequestInterface $request) {
+            $request->getAttribute(SessionInterface::class)->set('user', 'ana');
+            return ['ok' => true];
+        });
+
+        $app->handle(new ServerRequest('GET', '/api'));
+        $this->assertCount(0, $made);
+
+        $response = $app->handle(new ServerRequest('GET', '/write'));
+        $this->assertCount(1, $made);
+        $this->assertStringStartsWith(ini_get('session.name') . '=', $response->getHeaderLine('Set-Cookie'));
+        $this->assertSame(PHP_SESSION_NONE, session_status());
+    }
+
+    #[Test]
+    public function a_service_that_is_not_a_pool_is_an_error_at_the_first_use(): void
+    {
+        $logger = new class extends AbstractLogger {
+            /** @var list<string> */
+            public array $messages = [];
+
+            public function log($level, string|Stringable $message, array $context = []): void
+            {
+                $this->messages[] = (string) ($context['exception'] ?? $message);
+            }
+        };
+        $app = $this->cached(['sessions' => create(ArrayObject::class), LoggerInterface::class => $logger]);
+        $app->route()->get('/write', function (ServerRequestInterface $request) {
+            $request->getAttribute(SessionInterface::class)->set('user', 'ana');
+            return ['ok' => true];
+        });
+
+        $response = $app->handle(new ServerRequest('GET', '/write'));
+
+        $this->assertSame(500, $response->getStatusCode());
+        $this->assertFalse($response->hasHeader('Set-Cookie'));
+        $this->assertStringContainsString(
+            "persistence.cache.pool: the service 'sessions' must be a Psr\\Cache\\CacheItemPoolInterface, got "
+                . 'ArrayObject',
+            implode("\n", $logger->messages),
+        );
     }
 }
