@@ -29,7 +29,8 @@ nivel 3, `with*()` de `Request` que devuelven `Request` y la clave `definitions`
 Fase 4 como `v1.3.0` (errores en HTML, sesiones y CSRF), `v1.3.1` (Twig 3.32.1 como mínimo), `v1.3.2` (funciones
 CSRF de Twig sin token), la Fase 5 como `v1.4.0` (volver al formulario con los errores), `v1.5.0` (las sesiones en
 Clockwork y `Router::wrap(outermost: true)`), `v1.5.1` (contraseñas ocultas en lo que guarda Clockwork), `v1.6.0`
-(Whoops dentro del router) y `v1.7.0` (sesiones en una caché PSR-6).
+(Whoops dentro del router), `v1.7.0` (sesiones en una caché PSR-6) y `v1.8.0` (variables de entorno en la
+configuración y CORS).
 Desde `v1.1.0` Touch sigue SemVer (sección "Public API and versioning" del README): un cambio que rompa la API
 pública espera a una 2.0. Lo pendiente está en "Más adelante".
 
@@ -45,6 +46,30 @@ Sin fase asignada, de mayor a menor prioridad.
       `$_SESSION` de la petición anterior en un proceso de larga vida. Al menos dos tocan la seguridad (ese
       `$_SESSION`, que puede dar a un usuario los datos de otro, y el strict mode apagado): decidir si van por su canal
       privado de seguridad en vez de en issues públicas.
+
+### Para APIs (del análisis del 2026-12-27)
+
+Por lo común que es en una API, con su tamaño: pequeño (una o dos clases, sin cambiar lo que hay), mediano (varias
+decisiones de diseño) o grande (un plugin o un sistema entero).
+
+- [ ] Más respuestas en `Response`: `201` con `Location`, `204` y descarga de archivos. Pequeño.
+- [ ] JSON mal formado → `400`, en vez de que `body()` dé `[]` y el cliente reciba un `422`. Pequeño, pero cambia
+      una respuesta que ya existe: decidir si cuenta como corrección.
+- [ ] Proxies de confianza (`X-Forwarded-*`): el esquema, el host y la IP real detrás de un balanceador. Pequeño,
+      delicado por seguridad.
+- [ ] Autenticación por token (Bearer, API keys o JWT). Grande.
+- [ ] Cliente de tests: enviar una petición a la aplicación sin servidor y comprobar la respuesta. Mediano.
+- [ ] Límite de peticiones (`429` con `Retry-After`). Mediano: necesita los proxies para la IP real, y PSR-6 no tiene
+      incremento atómico.
+- [ ] Monolog configurable, con una clave `logging`. Pequeño.
+- [ ] URLs de rutas con nombre, y `url()` en Twig. Pequeño; las absolutas necesitan los proxies.
+- [ ] Body validado a objetos con tipos (DTO). Grande.
+- [ ] Migraciones para Eloquent. Grande: necesita la consola.
+- [ ] Consola (`routes:list`, borrar el contenedor compilado, `serve`). Grande.
+- [ ] Proyecto base (`composer create-project`). Mediano: es otro repositorio y otro paquete.
+- [ ] Más adelante aún: OpenAPI desde las rutas y `validate()`, modo worker (FrankenPHP, RoadRunner), eventos
+      (PSR-14), caché como servicio y caché HTTP (`ETag`), correo y colas, traducción de los mensajes de validación,
+      ruta de salud y modo mantenimiento, y rutas con atributos.
 
 ### Esperan a otros proyectos
 
@@ -714,3 +739,102 @@ Versión: `v1.7.0`, porque es una opción nueva y nada rompe compatibilidad.
       plugins"), `suggest` de composer y README. Publicar `v1.7.0`.
 
 Publicada en Packagist como `v1.7.0`.
+
+### `v1.8.0`: variables de entorno en la configuración y CORS
+
+**Por qué estas dos.** El 2026-12-27 se comparó Touch con Laravel, Symfony, Slim, Mezzio, Leaf, Flight y Tempest, y se
+ordenó lo que falta por lo común que es en una API y por el tamaño del cambio. Estas son las dos primeras: casi toda
+API en producción las necesita, y ninguna pide un gran cambio. El resto de esa lista está en "Más adelante".
+
+**Objetivo:** que `config.yml` lea variables de entorno (`${DB_PASSWORD}`), para no escribir secretos en el archivo y
+configurar cada entorno (Docker, la nube) sin tocarlo; y que una API se pueda llamar desde un frontend de otro
+dominio, con un middleware de CORS del núcleo.
+
+**Terminado cuando:** una variable de entorno llegue a cualquier valor de la configuración, también a `env`, `debug`
+y las conexiones de Eloquent; una que falta sin valor por defecto pare la aplicación al crearla con un mensaje claro;
+con `CorsMiddleware`, un navegador de un origen permitido pueda llamar a la API, preflight incluido, y vea también
+los errores (`404`, `422`, `500`); uno no permitido no reciba cabeceras de CORS; sin usarlos, todo responda igual que
+en `v1.7.0`, salvo los textos `"true"` y `"false"` de la decisión 2; y `composer check` siga en verde, con la suite
+`core` sin los paquetes de los plugins.
+
+#### Decisiones: variables de entorno
+
+1. **La sintaxis de Docker Compose: `${VAR}` y `${VAR:-valor}`**, en cualquier texto de la configuración (también en
+   medio de un texto, en listas y en claves anidadas; no en los nombres de las claves). Es la que ya conoce quien
+   despliega con Docker. `:-` usa el valor por defecto si la variable no existe o está vacía, como en Compose, y
+   `$${...}` es un `${...}` literal. Una variable que no existe y no tiene valor por defecto da
+   `InvalidConfigException` al crear la aplicación, con su nombre y la clave, nunca con valores: un secreto que falta
+   debe parar el arranque, no fallar más tarde con un error confuso de la base de datos. Decidido al implementar: un
+   `${` que no es ninguna de las dos formas (sin cerrar, un nombre que no vale, llaves en el valor por defecto) también
+   es un error, porque un error de escritura no debe pasar en silencio; los `$` delante de una `{` se leen por pares,
+   como en Compose, y cualquier otro `$` no cambia (`pa$$word`); una variable vacía sin `:-` da un texto vacío.
+2. **El valor es siempre un texto**, aunque sea `${VAR}` entero. Convertirlo como hace YAML haría de una contraseña
+   `123456` un número y de `1e3` un `1000.0`. Las claves de Touch que no son texto aceptan lo que da una variable:
+   `debug` acepta también `"true"` y `"false"`, sin distinguir mayúsculas, y también las opciones booleanas de las
+   conexiones de Eloquent (`strict`, `sticky`...), donde un `"false"` de texto contaba como verdadero. Vale para
+   cualquier texto, venga o no de una variable: un `"false"` entre comillas que Laravel trataba como verdadero era un
+   fallo silencioso. Es el único cambio sin usar variables, y lo dice el README.
+3. **Se leen de `$_ENV`, después de `$_SERVER` y después de `getenv()`**, como Symfony. Con el `variables_order` de
+   producción de PHP (`GPCS`), `$_ENV` está vacío y PHP-FPM las deja en `$_SERVER` y `getenv()`. Un nombre que
+   es de la petición solo se lee del entorno real del proceso (`getenv($name, local_only: true)`): bajo FPM, la
+   petición llega a `$_SERVER`, a `getenv()` y, si `variables_order` lleva `E`, también a `$_ENV`, y la controla el
+   cliente. Son las `HTTP_*` (las cabeceras), las meta-variables CGI (`QUERY_STRING`, `CONTENT_TYPE`...) y las de PHP
+   y los servidores (`REQUEST_URI`, `PHP_AUTH_PW`, `REDIRECT_*`...): como la configuración se carga en cada
+   petición, un `${QUERY_STRING}` sería entrada del cliente. Una de ellas que solo carga un dotenv no se ve. Los
+   prefijos son solo `HTTP_`, `PHP_AUTH_` y `SSL_CLIENT_`; lo demás son nombres exactos, y de `REDIRECT_*` y `ORIG_*`
+   (los que Apache y PHP derivan de la petición) se bloquean los que, sin esos prefijos, son de la petición. Así no
+   se tapan nombres habituales de la aplicación como `REDIRECT_URI` (OAuth) o `REQUEST_TIMEOUT`.
+4. **Touch no carga archivos `.env`.** En producción las variables las pone el entorno (Docker, systemd, el hosting),
+   y un `.env` en el servidor es una fuente común de fugas (en el directorio público, dentro de la imagen de
+   Docker...). Para desarrollo, el README muestra cómo cargar uno con `symfony/dotenv` o `vlucas/phpdotenv` antes de
+   crear la aplicación: dos líneas, sin una dependencia más en el núcleo.
+5. **Se leen en cada arranque**, como el resto de la configuración, que se carga en cada `build()` y no va al
+   contenedor compilado: una variable que cambia se ve sin borrarlo.
+
+#### Decisiones: CORS
+
+6. **En el núcleo, como `Touch\Http\CorsMiddleware`** (`@api`, `final`), sin dependencias. Touch es API-first, y casi
+   toda API que un navegador llama desde otro dominio lo necesita; al no traer paquetes, el núcleo sigue mínimo. Se
+   configura con argumentos con nombre y se engancha en `index.php`, no con una clave de la configuración: así queda a
+   la vista, y los orígenes pueden venir de la configuración y de variables de entorno (`${FRONTEND_URL}`).
+7. **Con `wrap()`, no con `middleware()`.** Un `middleware()` global no corre en los `404` y `405` ni ve el `500`
+   final, y a una respuesta sin las cabeceras de CORS el navegador no deja que el JavaScript la lea: solo ve un error
+   de red. Con `wrap()`, todas las respuestas las llevan, también los errores.
+8. **Responde él mismo el preflight** (`OPTIONS` con `Origin` y `Access-Control-Request-Method`) de un origen
+   permitido, con `204`, antes del router. El preflight nunca lleva credenciales, y un middleware de autenticación de
+   la aplicación lo rechazaría con `401`. El de un origen no permitido sigue al router (el `OPTIONS` de siempre, sin
+   cabeceras de CORS, y el navegador lo bloquea).
+9. **Los orígenes son una lista exacta o `['*']`**, cada uno `esquema://host[:puerto]`, sin path ni `/` final. Uno
+   mal escrito (`https://app.com/`, sin esquema) da `InvalidArgumentException` al crear el middleware, porque nunca
+   coincidiría y costaría ver por qué. También `credentials: true` con `'*'`: el estándar lo prohíbe, y devolver
+   cualquier origen con credenciales dejaría a cualquier web leer la API con las cookies del usuario. Por lo mismo,
+   `credentials: true` con `'null'`: cualquier web manda `Origin: null` desde un iframe con sandbox. `'null'` solo vale
+   si está en la lista, y con `'*'`. Decidido al implementar, también son errores el puerto por defecto
+   (`https://app.com:443`, que el navegador no manda), `'*'` junto a otros orígenes, un usuario en la URL y los hosts
+   que no son ASCII; otros esquemas (`capacitor://localhost`, de las apps móviles) valen. Los patrones
+   (`https://*.example.com`) quedan fuera por ahora.
+10. **Valores por defecto como los de Laravel**, salvo los orígenes, que son obligatorios: se permiten los métodos y
+    las cabeceras que pida el preflight, no se expone ninguna cabecera, `credentials` es `false` y `maxAge` no se
+    manda. `methods` y `headers` son `['*']` por defecto, que devuelve lo que pide el preflight y nunca un `*`
+    literal, así que funciona también con credenciales. Toda respuesta cuyo CORS depende del origen (todas, salvo con
+    `'*'`) lleva `Vary: Origin`, para que una caché no sirva a un origen la cabecera de otro. Con `'*'`, toda respuesta
+    lleva `Access-Control-Allow-Origin: *`, venga `Origin` o no: así una caché compartida no guarda una respuesta sin
+    la cabecera para servirla a un navegador. El README avisa de que el JavaScript solo lee `Location` (la de un `201`)
+    o una cabecera propia si está en `exposedHeaders`.
+
+Fuera: cargar archivos `.env`, tipos en las variables (`${VAR:int}`), patrones de orígenes y CORS por ruta o grupo.
+
+#### Pasos
+
+Versión: `v1.8.0`, porque son dos cosas nuevas y nada rompe compatibilidad.
+
+- [x] 1. Variables de entorno (decisiones 1 a 5): en la carga de la configuración, antes de validar su estructura.
+      Tests en la suite `core`: las dos formas, en medio de un texto, en listas y anidadas, el `$$`, una que falta (el
+      mensaje sin valores), `$_ENV`, `$_SERVER` (y que no lee las `HTTP_*`) y `getenv()`, `debug` como texto, y con el
+      contenedor compilado. README (claves de la configuración, `.env` en desarrollo) y `config.example.yml`.
+- [x] 2. CORS (decisiones 6 a 10): `CorsMiddleware`. Tests en la suite `core`: un origen permitido y uno no, `'*'`,
+      con y sin credenciales, el preflight (también con un middleware de autenticación global), los `404`, `422` y
+      `500` con las cabeceras, `Vary`, `exposedHeaders`, `maxAge` y los orígenes mal escritos. README (sección
+      Middleware o una propia, y la tabla de la API pública) y PublicApiTest. Publicar `v1.8.0`.
+
+Publicada en Packagist como `v1.8.0`.
