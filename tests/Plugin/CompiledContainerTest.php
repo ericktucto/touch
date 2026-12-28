@@ -9,6 +9,7 @@ use Illuminate\Database\Capsule\Manager;
 use Illuminate\Database\ConnectionResolverInterface;
 use Illuminate\Database\Eloquent\Model;
 use Mezzio\Session\SessionInterface;
+use Monolog\Logger;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\Attributes\Test;
@@ -22,6 +23,7 @@ use Touch\Core\Contracts\ServiceProvider;
 use Touch\Core\Kernel;
 use Touch\Plugin\Clockwork\ClockworkProvider;
 use Touch\Plugin\Eloquent\EloquentProvider;
+use Touch\Plugin\Monolog\MonologProvider;
 use Touch\Plugin\Session\FormMiddleware;
 use Touch\Plugin\Session\SessionProvider;
 use Touch\Plugin\Session\SessionReport;
@@ -243,6 +245,19 @@ class CompiledContainerTest extends TestCase
         } finally {
             $app->getContainer()->get(Run::class)->unregister();
         }
+    }
+
+    #[Test]
+    public function monolog_is_the_logger_of_the_container(): void
+    {
+        $kernel = new Kernel(__DIR__ . '/Fixtures/production.yml');
+        $kernel->getBuilder()->enableCompilation($this->cache, 'CompiledContainer' . bin2hex(random_bytes(6)));
+        $kernel->addProvider(new MonologProvider());
+        $container = Application::create($kernel)->getContainer();
+
+        $this->assertInstanceOf(CompiledContainer::class, $container);
+        $this->assertInstanceOf(Logger::class, $container->get(LoggerInterface::class));
+        $this->assertSame($container->get(Logger::class), $container->get(LoggerInterface::class));
     }
 
     #[Test]

@@ -1,6 +1,6 @@
 {
   "name": "ericktucto/touch",
-  "description": "API-first PHP microframework with optional plugins for Twig, sessions, Eloquent, Whoops and Clockwork",
+  "description": "API-first PHP microframework with optional plugins for Twig, sessions, Eloquent, Monolog, Whoops and Clockwork",
   "type": "library",
   "keywords": [
     "microframework",
@@ -79,7 +79,8 @@
     "mezzio/mezzio-session": "^1.18",
     "mezzio/mezzio-session-ext": "^1.22",
     "mezzio/mezzio-flash": "^1.11",
-    "symfony/cache": "^7.4 || ^8.1"
+    "symfony/cache": "^7.4 || ^8.1",
+    "monolog/monolog": "^3.0"
   },
   "suggest": {
     "twig/twig": "HTML templates with Touch\\Plugin\\Twig\\TwigProvider (^3.32.1)",
@@ -91,6 +92,7 @@
     "mezzio/mezzio-session": "Sessions plugin, on its own for a cache; mezzio-session-ext installs it too (^1.18)",
     "mezzio/mezzio-flash": "Flash messages of the sessions plugin (^1.11)",
     "psr/cache": "Sessions in a PSR-6 cache pool, with an implementation such as symfony/cache",
+    "monolog/monolog": "Logger set up from config.yml with Touch\\Plugin\\Monolog\\MonologProvider (^3.0)",
     "symfony/var-dumper": "dump() and dd() while developing"
   },
   "conflict": {

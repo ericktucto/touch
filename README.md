@@ -21,6 +21,7 @@ templates and error pages, sessions, a database ORM and debugging tools are opti
     - [Eloquent](#eloquent)
     - [Clockwork](#clockwork)
     - [Sessions](#sessions)
+    - [Monolog](#monolog)
   - [Ecosystem](#ecosystem)
     - [Routing](#routing)
     - [Middleware](#middleware)
@@ -76,6 +77,9 @@ views: "./views" # Twig plugin: templates directory (default: views, relative to
 definitions: # PHP files that return PHP-DI definitions, relative to the config.yml directory
   - ./definitions.php # they override the definitions of the providers
 trusted_proxies: 10.0.0.0/8 # optional: proxies whose X-Forwarded-* headers count, see "Trusted proxies"
+# logging: Monolog plugin (MonologProvider), see the Monolog section below
+logging:
+  path: ./var/app.log
 # databases: Eloquent plugin (EloquentProvider), see the Eloquent section below
 databases:
   default: mysql # optional: connection used by default (first one if omitted)
@@ -298,8 +302,8 @@ gets the page of Whoops on a `500` instead of yours. If the renderer throws, the
 ### Logging
 Every `500` is logged, with or without `debug`; `4xx` errors are not, but an [HTML error page](#html-error-pages) that
 fails is, whatever the status. Touch uses the `Psr\Log\LoggerInterface` of the container if there is one, and
-`error_log()` otherwise (stderr under FPM or Docker). To use your own logger, register it before creating the
-application (or in a service provider):
+`error_log()` otherwise (stderr under FPM or Docker). The [Monolog](#monolog) plugin sets one up from `config.yml`.
+To use your own logger, register it before creating the application (or in a service provider):
 
 ```php
 use Psr\Log\LoggerInterface;
@@ -335,6 +339,7 @@ Each [plugin](#plugins) needs its own package, which is not installed with Touch
 | [Eloquent](#eloquent) | [illuminate/database][eloquent-doc] | Laravel's ORM |
 | [Clockwork](#clockwork) | [itsgoingd/clockwork][clockwork-doc] (dev) | Debugger |
 | [Sessions](#sessions) | [mezzio/mezzio-session-ext][session-doc] (or a [PSR-6 cache](#sessions-in-a-cache)) and [mezzio/mezzio-flash][flash-doc] | Sessions and flash messages |
+| [Monolog](#monolog) | [monolog/monolog][monolog-doc] | Logger |
 
 ## Service providers
 A service provider hooks into the kernel lifecycle. Extend `Touch\Core\Contracts\AbstractServiceProvider` and
@@ -1003,6 +1008,45 @@ $errors = $form->errors('name'); // the messages of the field, or []
   - The values are saved whole in the session, so a very large field stays in it until the next request.
   - The session is opened only when a form fails or when a page calls `old()` or `errors()`.
 
+### Monolog
+[Monolog][monolog-doc] as the logger of Touch and of your application. It needs Monolog 3. Install the package and add
+the provider before `Application::create()`:
+
+```bash
+composer require monolog/monolog
+```
+
+```php
+use Touch\Plugin\Monolog\MonologProvider;
+
+$kernel = new Kernel(dirname(__DIR__));
+$kernel->addProvider(new MonologProvider());
+$app = Application::create($kernel);
+```
+
+It registers `Psr\Log\LoggerInterface`, so every `500` goes to it (see [Logging](#logging)), and `Monolog\Logger`, the
+same instance, to add handlers or processors. The `logging` key of `config.yml` is optional, and so is each option:
+
+```yml
+logging:
+  path: ${LOG_PATH:-php://stderr} # default: php://stderr, what Docker expects
+  level: ${LOG_LEVEL:-debug} # default: debug. A PSR-3 level: what is below it is not written
+  format: json # line (default) or json, for the logs that a cloud reads
+  channel: api # default: app
+```
+
+A relative `path` is relative to the directory of `config.yml`, and its directories are created. A record that cannot
+be written there goes to `error_log()`, as without Monolog. Both formats write one line per record, with the stack
+trace of the exceptions; in `line`, line breaks become spaces or `\n` and the other control characters are escaped, so
+that a client cannot forge log lines. An unknown option or an invalid value throws `InvalidArgumentException` when the
+application is created. Files are not rotated: use logrotate, or add your own handler.
+
+For anything else, define your own `LoggerInterface` in a file of the
+[`definitions`](#3-optional-config-keys) config key, which wins over the providers. One added with
+`$kernel->getBuilder()->addDefinitions()` before `Application::create()` does not: the provider replaces it.
+
+If `monolog/monolog` is not installed, the provider throws `MissingPackageException` when the application is created.
+
 ## Ecosystem
 ### Routing
 Routes map a method and a path to a handler: a closure, `[Controller::class, "method"]` or an invokable class.
@@ -1503,6 +1547,7 @@ The `@api` classes, by namespace:
 | `Touch\Exceptions` | `InvalidConfigException`, `ConfigNotFoundException`, `MissingPackageException` |
 | `Touch\Plugin\Twig` | `TwigProvider`, `EngineTemplate` |
 | `Touch\Plugin\Eloquent` | `EloquentProvider` |
+| `Touch\Plugin\Monolog` | `MonologProvider` |
 | `Touch\Plugin\Session` | `SessionProvider`, `CsrfMiddleware`, `CsrfToken`, `FormMiddleware`, `PreviousForm` |
 | `Touch\Plugin\Whoops` | `WhoopsProvider` |
 | `Touch\Plugin\Clockwork` | `ClockworkProvider` |
@@ -1611,5 +1656,6 @@ Three members of these classes are `@internal`: `Application::__construct()` (cr
 [psr6]: https://www.php-fig.org/psr/psr-6/
 [symfony-cache]: https://symfony.com/doc/current/components/cache.html
 [flash-doc]: https://docs.mezzio.dev/mezzio-flash/
+[monolog-doc]: https://github.com/Seldaek/monolog
 [valitron-doc]: https://github.com/vlucas/valitron
 [valitron-rules]: https://github.com/vlucas/valitron#built-in-validation-rules

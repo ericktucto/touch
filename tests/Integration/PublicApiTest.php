@@ -41,6 +41,7 @@ class PublicApiTest extends TestCase
         'Touch\Http\ValidationException',
         'Touch\Plugin\Clockwork\ClockworkProvider',
         'Touch\Plugin\Eloquent\EloquentProvider',
+        'Touch\Plugin\Monolog\MonologProvider',
         'Touch\Plugin\Session\CsrfMiddleware',
         'Touch\Plugin\Session\CsrfToken',
         'Touch\Plugin\Session\FormMiddleware',

@@ -25,3 +25,9 @@ databases:
   # default: mysql
 # optional: proxies whose X-Forwarded-* headers are trusted (IPs, CIDR ranges or '*'), see the README
 # trusted_proxies: 127.0.0.1
+# optional, Monolog plugin (MonologProvider): the logger
+# logging:
+#   path: php://stderr # or a file, relative to the directory of this file
+#   level: debug
+#   format: line # line or json
+#   channel: app
