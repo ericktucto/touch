@@ -90,9 +90,20 @@ final class TrustedProxies
         }
 
         $request = $this->withForwardedUri($request);
-        $client = self::clientIp($request->getHeaderLine('X-Forwarded-For'), $proxies);
+        $client = self::forwardedClient($request->getHeaderLine('X-Forwarded-For'), $proxies);
 
         return $client === null ? $request : $request->withAttribute(self::CLIENT_IP, $client);
+    }
+
+    /**
+     * The IP of the client of any request: the one a trusted proxy gave or, without it, the `REMOTE_ADDR` that PHP saw
+     * (`''` if there is none).
+     */
+    public static function clientIp(ServerRequestInterface $request): string
+    {
+        $ip = $request->getAttribute(self::CLIENT_IP) ?? $request->getServerParams()['REMOTE_ADDR'] ?? '';
+
+        return is_string($ip) ? self::unmapped($ip) : '';
     }
 
     /** The IPv4 of an IPv4-mapped IPv6 address such as `::ffff:1.2.3.4`; any other text as it is. */
@@ -177,7 +188,7 @@ final class TrustedProxies
      *
      * @param list<string> $proxies
      */
-    private static function clientIp(string $forwardedFor, array $proxies): ?string
+    private static function forwardedClient(string $forwardedFor, array $proxies): ?string
     {
         $client = null;
         foreach (array_reverse(explode(',', $forwardedFor)) as $entry) {

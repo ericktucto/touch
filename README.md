@@ -26,6 +26,7 @@ templates and error pages, sessions, a database ORM and debugging tools are opti
     - [Routing](#routing)
     - [Middleware](#middleware)
     - [CORS](#cors)
+    - [Rate limiting](#rate-limiting)
   - [Public API and versioning](#public-api-and-versioning)
   - [Upgrading from v1.0.5-alpha](#upgrading-from-v105-alpha)
   - [Upgrading from v1.0.4-alpha](#upgrading-from-v104-alpha)
@@ -1577,6 +1578,68 @@ cache does not serve to one origin the headers of another. It is added to the `V
 `['*']`, every response has `Access-Control-Allow-Origin: *`, also to a request without `Origin`, so it needs no
 `Vary`.
 
+### Rate limiting
+`Touch\Http\RateLimit` is a middleware that limits how many requests of each client a route or a group accepts.
+Nothing is limited until you add it. It counts them in a [PSR-6][psr6] cache pool: any one, such as those of
+[Symfony Cache][symfony-cache] (files, Redis, APCu...).
+
+```bash
+composer require symfony/cache
+```
+
+```php
+use Symfony\Component\Cache\Adapter\FilesystemAdapter;
+use Touch\Http\CacheRateLimitStorage;
+use Touch\Http\RateLimit;
+
+$storage = new CacheRateLimitStorage(new FilesystemAdapter('rate', directory: dirname(__DIR__) . '/var/cache'));
+
+// On a route: 5 attempts per minute
+$app->route()->post('/login', [AuthController::class, 'login'])
+    ->middleware(new RateLimit($storage, 'login', max: 5, perSeconds: 60));
+
+// On a group, chained or as the third parameter of group()
+$app->route()->group('/api', new ApiRoutes, new RateLimit($storage, 'api', max: 100, perSeconds: 60));
+```
+
+A pool from your container, if you defined one, works too. The middleware is meant for routes and groups: with
+`wrap()` it would also count the `404` and `405` responses, and as a global `middleware()` the automatic answers to
+`OPTIONS`. A `HEAD` request counts like a `GET`.
+
+It is a token bucket: each client has `max` tokens, a request spends one, and they come back little by little, `max`
+every `perSeconds`. So a client can send a burst of `max` requests, and then one every `perSeconds / max` seconds.
+The name of a limit is what its requests are counted under: limits with different names are independent, and the same
+name on several routes shares one bucket.
+
+A response that passes has `X-RateLimit-Limit` and `X-RateLimit-Remaining` (with two limits on a route, those of the
+outer one; an error thrown by the route does not have them). With no tokens left, the route does not run and the answer
+is a `429` like any other [error](#errors), with those headers and `Retry-After`, the seconds to wait. For a page of
+another origin to read them, list them in the `exposedHeaders` of [CORS](#cors).
+
+**The client** is its IP, `$request->clientIp()`; an IPv6 one counts by its /64 prefix, since one client usually has
+all of it. Behind a proxy set [`trusted_proxies`](#trusted-proxies), or all your clients are the proxy and share one
+bucket, as do the requests without an address (no `REMOTE_ADDR`, as in some CLI setups). The cache key is a hash: the
+IPs are not written in it, but it is not encryption, and whoever can read the cache could still guess them.
+
+With authentication, `by` says who the client is, such as the id of the user that your authentication middleware (added
+before this one) left in the request:
+
+```php
+new RateLimit($storage, 'api', max: 100, perSeconds: 60, by: fn($request) => $request->getAttribute('user_id'));
+```
+
+It gives a string or an integer; with `null` or `''`, as for an anonymous visitor here, the client is the IP. Use only
+what your authentication left on the request, never a header or anything else the client sends: it could pick any
+bucket, and a new one for each request.
+
+`max` goes up to 1,000,000 and `perSeconds` up to 31,536,000 (a year).
+
+**It is not atomic.** PSR-6 cannot lock a bucket while it is used, so requests of one client that arrive at the same
+time may let a few more than the limit pass. For an exact one, implement `Touch\Http\RateLimitStorage` on something
+that can do it in one step, such as a Redis script.
+
+**If the cache fails**, because the pool throws or cannot save, the request is answered with a `500`, which is logged.
+
 ## Public API and versioning
 From the first stable release Touch follows [semantic versioning](https://semver.org): a minor or patch release does
 not break the public API, and only a major one can.
@@ -1600,7 +1663,7 @@ The `@api` classes, by namespace:
 | `Touch` | `Application` |
 | `Touch\Core` | `Kernel` |
 | `Touch\Core\Contracts` | `ServiceProvider`, `TerminableProvider`, `AbstractServiceProvider` |
-| `Touch\Http` | `Request`, `Response`, `Route`, `Router`, `CorsMiddleware`, `TouchStrategy`, `InputValidator`, `ValidationException`, `HtmlErrorRenderer`, `ArgumentResolver` |
+| `Touch\Http` | `Request`, `Response`, `Route`, `Router`, `CorsMiddleware`, `TouchStrategy`, `InputValidator`, `ValidationException`, `HtmlErrorRenderer`, `ArgumentResolver`, `RateLimit`, `RateLimitStorage`, `CacheRateLimitStorage`, `RateLimitResult` |
 | `Touch\Exceptions` | `InvalidConfigException`, `ConfigNotFoundException`, `MissingPackageException` |
 | `Touch\Plugin\Twig` | `TwigProvider`, `EngineTemplate` |
 | `Touch\Plugin\Eloquent` | `EloquentProvider` |

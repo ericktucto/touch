@@ -61,6 +61,8 @@
     "psr/http-server-handler": "^1.0",
     "psr/http-server-middleware": "^1.0",
     "psr/container": "^2.0",
+    "psr/cache": "^2.0 || ^3.0",
+    "psr/clock": "^1.0",
     "http-interop/http-factory-guzzle": "^1.2.1",
     "psr/log": "^2.0 || ^3.0"
   },
@@ -91,7 +93,7 @@
     "mezzio/mezzio-session-ext": "PHP sessions with Touch\\Plugin\\Session\\SessionProvider (^1.22)",
     "mezzio/mezzio-session": "Sessions plugin, on its own for a cache; mezzio-session-ext installs it too (^1.18)",
     "mezzio/mezzio-flash": "Flash messages of the sessions plugin (^1.11)",
-    "psr/cache": "Sessions in a PSR-6 cache pool, with an implementation such as symfony/cache",
+    "symfony/cache": "A PSR-6 cache pool for the rate limits and for sessions in a cache (^7.4 || ^8.1)",
     "monolog/monolog": "Logger set up from config.yml with Touch\\Plugin\\Monolog\\MonologProvider (^3.0)",
     "symfony/var-dumper": "dump() and dd() while developing"
   },

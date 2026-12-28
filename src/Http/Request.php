@@ -83,9 +83,7 @@ final class Request extends ServerRequest implements ServerRequestInterface
      */
     public function clientIp(): string
     {
-        $ip = $this->getAttribute(TrustedProxies::CLIENT_IP) ?? $this->getServerParams()['REMOTE_ADDR'] ?? '';
-
-        return is_string($ip) ? TrustedProxies::unmapped($ip) : '';
+        return TrustedProxies::clientIp($this);
     }
 
     // Guzzle types the result of these as PSR-7 interfaces, so a chained call loses body(), validate() and the rest of
