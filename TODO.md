@@ -107,7 +107,9 @@ una: crear el repositorio en GitHub y el paquete en Packagist con su cuenta.
         para un `int`) da `422`, como hace Valinor, o `404` (con `{id:number}` en la ruta ya no llega). El punto de
         extensión en Touch es `ArgumentResolver` (`v1.10.0`). El paquete tiene que convertir el `MappingError` de
         Valinor en una `ValidationException` dentro de `resolve()`: si no, es un `500`.
-      **Necesita al autor:** crear el repositorio y el paquete.
+      El autor creó el repositorio `ericktucto/touch-data` el 2026-12-28. Las decisiones de su primera versión
+      (`v0.1.0`) y lo que sigue están en el `TODO.md` de ese repositorio. **Necesita al autor:** enviar el paquete a
+      Packagist.
 - [ ] Proyecto base (`composer create-project`). Mediano.
 
 ### Esperan a otros proyectos
