@@ -30,7 +30,8 @@ Fase 4 como `v1.3.0` (errores en HTML, sesiones y CSRF), `v1.3.1` (Twig 3.32.1 c
 CSRF de Twig sin token), la Fase 5 como `v1.4.0` (volver al formulario con los errores), `v1.5.0` (las sesiones en
 Clockwork y `Router::wrap(outermost: true)`), `v1.5.1` (contraseñas ocultas en lo que guarda Clockwork), `v1.6.0`
 (Whoops dentro del router), `v1.7.0` (sesiones en una caché PSR-6), `v1.8.0` (variables de entorno en la
-configuración y CORS) y `v1.9.0` (respuestas, proxies de confianza, URLs de rutas y Monolog).
+configuración y CORS), `v1.9.0` (respuestas, proxies de confianza, URLs de rutas y Monolog) y `v1.9.1` (un
+JSON mal formado responde `400`).
 Desde `v1.1.0` Touch sigue SemVer (sección "Public API and versioning" del README): un cambio que rompa la API
 pública espera a una 2.0. Lo pendiente está en "Más adelante".
 
@@ -55,9 +56,6 @@ decisiones de diseño) o grande (un plugin o un sistema entero). Cada una dice s
 (decisiones habituales que se toman con el plan y quedan anotadas en él) o si **necesita al autor** (una decisión
 que cambia lo que hace Touch, o algo que solo puede hacer él).
 
-- [ ] JSON mal formado → `400`, en vez de que `body()` dé `[]` y el cliente reciba un `422`. Pequeño, pero cambia
-      una respuesta que ya existe. **Necesita al autor:** decidir si es una corrección (va en una versión menor) o
-      un cambio que espera a la 2.0 o se activa con una opción.
 - [ ] Autenticación por token (Bearer, API keys o JWT). Grande. **Necesita al autor:** tokens opacos guardados en la
       base de datos o JWT (y con qué librería), de dónde sale el usuario, y si hay permisos por token.
 - [ ] Cliente de tests: enviar una petición a la aplicación sin servidor y comprobar la respuesta. Mediano.
@@ -965,3 +963,54 @@ decisión 2, es una corrección).
       plugins") y README. Publicar `v1.9.0`.
 
 Publicada en Packagist como `v1.9.0`.
+
+### `v1.9.1`: un JSON mal formado responde `400`
+
+**Por qué.** Hoy un cuerpo `application/json` que no se puede leer da `[]` en `body()`, y `validate()` responde
+`422` con "campo obligatorio" en cada campo: el cliente busca el error en sus datos cuando lo que falla es la
+sintaxis. El 2026-12-28 el autor decidió que es una corrección.
+
+**Objetivo:** que un cuerpo que dice ser JSON y no lo es responda `400` en problem+json con el motivo.
+
+**Terminado cuando:** lo anterior funcione con tests en la suite `core` (también con el servidor embebido); todo lo
+demás responda igual que en `v1.9.0`; y `composer check` siga en verde.
+
+#### Decisiones
+
+1. **Es una corrección y va en `v1.9.1`**, decidido por el autor. El RFC 9110 reserva el `422` para un contenido
+   bien formado que no se puede procesar, y un JSON roto no está bien formado: es un `400`. Ninguna aplicación puede
+   depender de recibir `[]` por un JSON roto, porque no distingue eso de un cuerpo vacío.
+2. **Solo cuando el `Content-Type` dice JSON**: `application/json` o un tipo `+json` (RFC 6839, como
+   `application/problem+json` o `application/merge-patch+json`), en mayúsculas o minúsculas y con parámetros
+   (`; charset=utf-8`). Sin `Content-Type` o con otro, todo sigue como hoy: `body()` lee el JSON si lo es y si no da
+   `[]`. Un texto que no es JSON no es un error si el cliente no dijo que lo era, y así el cambio queda en el caso que
+   es sin duda un error del cliente.
+3. **Un cuerpo vacío o solo con espacios da `[]`**, también con `Content-Type` JSON: muchos clientes lo ponen
+   siempre, también en un `DELETE` o un `POST` sin cuerpo.
+4. **Un JSON válido que no es objeto ni lista** (`5`, `"x"`, `true`, `null`) sigue dando `[]`, y la validación
+   responde `422`: la sintaxis es correcta y lo que no vale es el contenido, que es lo que significa el `422`.
+5. **Lanza al leer el cuerpo** (`body()` y `validate()`), no al crear la petición: una ruta que no lee el cuerpo, un
+   `404` o un `405` responden como antes, y no se decodifica el JSON en las peticiones que no lo usan. Lanza
+   `BadRequestException` de league/route, que `ThrowableHandler` ya convierte en un `400` (problem+json, o la página
+   de error en HTML) y no registra, porque es un error del cliente. No hay clase nueva: no añade API pública, y quien
+   quiera tratarlo aparte captura `BadRequestException`. Un formulario ya parseado (`getParsedBody()` no vacío) gana
+   como hoy y no se mira el JSON.
+6. **El `detail` dice qué falló, con el mensaje de PHP** (`Syntax error`, `Malformed UTF-8 characters...`,
+   `Maximum stack depth exceeded`): ayuda al cliente y no lleva nada del cuerpo ni del servidor. Un anidamiento más
+   profundo del que PHP decodifica por defecto (profundidad 512) también es un `400`.
+   - **Decidido al implementar y en la revisión:**
+     - Un BOM de UTF-8 antes del JSON es un `400` (`Syntax error`). El RFC 8259 permite ignorarlo, pero antes daba
+       `[]`, así que esos clientes ya no funcionaban; ahora por lo menos reciben el motivo.
+     - Con dos cabeceras `Content-Type` el tipo no es JSON y todo sigue como antes (`[]`): el RFC 9110 no admite dos
+       valores en esa cabecera, y no se adivina cuál vale.
+     - `FormMiddleware` (formularios HTML) solo vuelve al formulario con un `422`: un JSON mal formado es un `400`
+       con la página de error, no una redirección.
+
+#### Pasos
+
+- [x] 1. `Request::body()` y `validate()` lanzan `BadRequestException` con un JSON mal formado (decisiones 2 a 6),
+      con tests unitarios y de punta a punta, el README (Request class, errores y validación) y el invariante I4 de
+      `THREAT-MODEL.md`.
+- [x] 2. Publicar `v1.9.1`.
+
+Publicada en Packagist como `v1.9.1`.
