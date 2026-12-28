@@ -50,7 +50,9 @@ class SessionServerTest extends TestCase
         string $twig = '',
         bool $errorPages = false,
         string $clockwork = '',
+        bool $trustedProxy = false,
     ): BuiltInServer {
+        putenv('TOUCH_SESSION_TRUSTED_PROXY=' . ($trustedProxy ? '1' : ''));
         putenv("TOUCH_SESSION_CLOCKWORK={$clockwork}");
         putenv("TOUCH_SESSION_CLOCKWORK_DIR={$this->sessions}/clockwork");
         putenv("TOUCH_SESSION_TWIG={$twig}");
@@ -66,6 +68,7 @@ class SessionServerTest extends TestCase
             putenv('TOUCH_SESSION_ERROR_PAGES');
             putenv('TOUCH_SESSION_CLOCKWORK');
             putenv('TOUCH_SESSION_CLOCKWORK_DIR');
+            putenv('TOUCH_SESSION_TRUSTED_PROXY');
         }
     }
 
@@ -127,6 +130,21 @@ class SessionServerTest extends TestCase
 
         $second = $this->get($server, '/visits', $cookie);
         $this->assertSame(['visits' => 2], $second->json());
+    }
+
+    #[Test]
+    #[DataProvider('stores')]
+    public function cookie_secure_auto_follows_the_scheme_of_a_trusted_proxy(array $store): void
+    {
+        $proxied = $this->server($store, trustedProxy: true);
+
+        $https = $proxied->request('GET', '/visits', ['X-Forwarded-Proto: https']);
+        $http = $proxied->request('GET', '/visits', ['X-Forwarded-Proto: http']);
+        $untrusted = $this->server($store)->request('GET', '/visits', ['X-Forwarded-Proto: https']);
+
+        $this->assertStringContainsString('; Secure', $https->header('Set-Cookie'));
+        $this->assertStringNotContainsString('Secure', $http->header('Set-Cookie'));
+        $this->assertStringNotContainsString('Secure', $untrusted->header('Set-Cookie'));
     }
 
     #[Test]

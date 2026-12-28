@@ -4,11 +4,13 @@ namespace Touch\Core\Factories;
 
 use GuzzleHttp\Psr7\ServerRequest as GuzzleServerRequest;
 use League\Route\Http\Exception\BadRequestException;
+use Psr\Container\ContainerInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Touch\Http\Request;
+use Touch\Http\TrustedProxies;
 
 /**
- * Builds the request of the current call from PHP's globals.
+ * Builds the request of the current call from PHP's globals, with what the trusted proxies of the config say.
  *
  * @internal
  */
@@ -16,7 +18,20 @@ final class ServerRequest
 {
     private const array FORM_TYPES = ['application/x-www-form-urlencoded', 'multipart/form-data'];
 
-    public static function create(): Request
+    public static function create(?ContainerInterface $container = null): Request
+    {
+        $request = self::fromGlobals();
+        /** @var '*'|list<string> $proxies */
+        $proxies = $container?->get('config')->get('trusted_proxies', []) ?? [];
+        if ($proxies === []) {
+            return $request;
+        }
+        $remoteAddr = $request->getServerParams()['REMOTE_ADDR'] ?? '';
+
+        return (new TrustedProxies($proxies))->apply($request, is_string($remoteAddr) ? $remoteAddr : '');
+    }
+
+    private static function fromGlobals(): Request
     {
         try {
             $request = self::fromGlobalsWithoutFiles();

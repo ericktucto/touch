@@ -71,6 +71,17 @@ final class Request extends ServerRequest implements ServerRequestInterface
         return (new InputValidator($rules))->validate($data ?? $this->body());
     }
 
+    /**
+     * The IP of the client: the one a proxy of the `trusted_proxies` config key gives in `X-Forwarded-For` or, without
+     * it, the `REMOTE_ADDR` that PHP saw (`''` if there is none). An IPv4 inside an IPv6 is given as IPv4.
+     */
+    public function clientIp(): string
+    {
+        $ip = $this->getAttribute(TrustedProxies::CLIENT_IP) ?? $this->getServerParams()['REMOTE_ADDR'] ?? '';
+
+        return is_string($ip) ? TrustedProxies::unmapped($ip) : '';
+    }
+
     // Guzzle types the result of these as PSR-7 interfaces, so a chained call loses body(), validate() and the rest of
     // Request. They do the same as Guzzle's, only the return type is narrower: see copy().
     // The parameters keep Guzzle's names, so named arguments work as before. PSR-7 calls the first one of

@@ -10,6 +10,7 @@ templates and error pages, sessions, a database ORM and debugging tools are opti
     - [2. Create index.php file](#2-create-indexphp-file)
     - [3. Optional config keys](#3-optional-config-keys)
     - [Environment variables](#environment-variables)
+    - [Trusted proxies](#trusted-proxies)
   - [Errors](#errors)
   - [Packages](#packages)
   - [Service providers](#service-providers)
@@ -74,6 +75,7 @@ debug: false # optional: true or false. Default: true only with env: local. Neve
 views: "./views" # Twig plugin: templates directory (default: views, relative to the config.yml directory)
 definitions: # PHP files that return PHP-DI definitions, relative to the config.yml directory
   - ./definitions.php # they override the definitions of the providers
+trusted_proxies: 10.0.0.0/8 # optional: proxies whose X-Forwarded-* headers count, see "Trusted proxies"
 # databases: Eloquent plugin (EloquentProvider), see the Eloquent section below
 databases:
   default: mysql # optional: connection used by default (first one if omitted)
@@ -150,6 +152,56 @@ Dotenv\Dotenv::createImmutable(dirname(__DIR__))->safeLoad();
 
 `loadEnv()` of Symfony also sets `APP_ENV` when it is missing, to `dev` unless you give a `defaultEnv`, and `dev` is
 not an `env` that Touch accepts. Neither replaces a variable that the environment already has.
+
+### Trusted proxies
+Behind a load balancer or a reverse proxy, PHP sees the connection with the proxy: its scheme is often `http`, its
+host and port can be internal ones and the address is the one of the proxy. The proxy tells what the client used in the
+`X-Forwarded-*` headers, but any client can send them too, so Touch ignores them unless you say which proxies to trust:
+
+```yml
+trusted_proxies: 127.0.0.1 # nginx on the same machine, proxying to PHP over HTTP
+# trusted_proxies: [10.0.0.0/8, 2001:db8::/32] # a private network: IPs and CIDR ranges, IPv4 and IPv6
+# trusted_proxies: '*' # who connects, whatever its IP: Heroku, Cloud Run...
+# trusted_proxies: ${TRUSTED_PROXIES:-} # from a variable, separated by commas; empty trusts nobody
+```
+
+A value that is none of these throws `InvalidConfigException` when the application is created. When a trusted proxy
+makes the request:
+
+- The URI of the request has the scheme of `X-Forwarded-Proto`, the host of `X-Forwarded-Host` and the port of
+  `X-Forwarded-Port`, and the `Host` header follows it. Without `X-Forwarded-Port`, the port is the one of
+  `X-Forwarded-Host` or, without that header, of the `Host` header that PHP saw; if the one used names none, it is the
+  default of the scheme. So `cookie_secure: 'auto'` of the [sessions](#sessions), the absolute URLs and the routes with
+  `setScheme()`, `setHost()` or `setPort()` see what the client used.
+- `$request->clientIp()` is the first address of `X-Forwarded-For`, from the right, that is not of a trusted proxy (the
+  leftmost one if all are). What is to its left could be written by the client. An entry that is not an IP ends the
+  search there: the address is then the last trusted proxy read before it, or `REMOTE_ADDR`.
+- `REMOTE_ADDR` in the server params does not change: it is what PHP saw.
+
+An IPv4 inside an IPv6 (`::ffff:127.0.0.1`, as a dual stack server gives it) counts as the IPv4, and `clientIp()` gives
+it as one.
+
+As Symfony does, Touch reads the first value of `Proto`, `Host` and `Port` when a chain of proxies sends several, and
+takes a value only if it is valid (`http` or `https`, a host with an optional port, a port from 1 to 65535): otherwise
+the request keeps what PHP saw. `Forwarded` (RFC 7239) is not read.
+
+**Your proxy must set or remove the four headers**, not pass on the ones of the client, or a client chooses them. In
+nginx:
+
+```nginx
+proxy_set_header Host $host;
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+proxy_set_header X-Forwarded-Proto $scheme;
+proxy_set_header X-Forwarded-Host $host;
+proxy_set_header X-Forwarded-Port $server_port;
+```
+
+**Use `'*'` only if the application cannot be reached without going through the proxy.** Otherwise anyone who connects
+to it can pose as any IP, host or scheme. `'*'` trusts one hop, the one that connects: with a CDN in front of the load
+balancer, `clientIp()` would be the CDN, so list the ranges of both instead.
+
+The headers are applied to the request that Touch builds for `run()`; a request that you give to `handle()` is used
+as it is.
 
 ## Errors
 Errors are answered as `application/problem+json` ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)). An exception
@@ -724,8 +776,8 @@ If PHP cannot open or save the session (a `session.save_path` that does not exis
 $kernel->addProvider(new SessionProvider(['name' => 'app', 'cookie_secure' => true]));
 ```
 
-- `cookie_secure: 'auto'` depends on the scheme PHP sees. Behind a proxy that terminates TLS, PHP sees `http`: set it
-  to `true`.
+- `cookie_secure: 'auto'` depends on the scheme of the request. Behind a proxy that terminates TLS, PHP sees `http`:
+  list the proxy in [`trusted_proxies`](#trusted-proxies) (or set `cookie_secure` to `true`).
 - With PHP's sessions, the plugin turns `session.use_strict_mode` on, so that PHP does not accept a session id made up
   by a client. `session.auto_start` must be off.
 - `php.ini` says where PHP's sessions are saved and how long they last (`session.save_handler`, `session.save_path`,
@@ -982,6 +1034,7 @@ $app->route()->put("/users/{id:number}", function (Request $request, array $args
     $request->body("name");            // one field, or null when it is missing
     $request->body("role", "user");    // ...or the default value
     $request->body("address")["city"]; // nested values are arrays too
+    $request->clientIp();              // the IP of the client, also behind a trusted proxy
 
     return Response::json(["id" => $args["id"], "name" => $request->body("name")]);
 });

@@ -5,6 +5,7 @@ namespace Touch\Core\Factories;
 use Noodlehaus\Config as NoodlehausConfig;
 use Touch\Exceptions\ConfigNotFoundException;
 use Touch\Exceptions\InvalidConfigException;
+use Touch\Http\TrustedProxies;
 
 /**
  * Loads the config file, with its environment variables, and checks its structure.
@@ -86,6 +87,9 @@ final class Config
             }
         } else {
             $config->set("debug", $config->get("env") === "local");
+        }
+        if ($config->has("trusted_proxies")) {
+            $config->set("trusted_proxies", TrustedProxies::normalize($config->get("trusted_proxies")));
         }
     }
     public static function checkExistsConfig(string $path): string

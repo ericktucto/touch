@@ -9,7 +9,8 @@
  * `after`, the order of Clockwork's provider and the sessions one) it has the Clockwork plugin with debug on, and
  * saves what it records in the directory of TOUCH_SESSION_CLOCKWORK_DIR. With TOUCH_SESSION_REPORTS (a file) it
  * listens to SessionReporter and appends each report to that file, a JSON line each. A request with the
- * X-Test-Write-Fails header opens its session but cannot write it.
+ * X-Test-Write-Fails header opens its session but cannot write it. With TOUCH_SESSION_TRUSTED_PROXY the application
+ * trusts the proxy that the test is (127.0.0.1).
  *
  * With `persistence.cache` in the options the pool is the `sessions` service: a FilesystemAdapter in the `cache`
  * directory of TOUCH_SESSION_DIR. If that directory ends in `/missing`, it is a pool that can neither read nor write.
@@ -55,6 +56,9 @@ if (isset($_SERVER['HTTP_X_TEST_WRITE_FAILS'])) {
 $errorPages = (string) getenv('TOUCH_SESSION_ERROR_PAGES') !== '';
 $clockwork = (string) getenv('TOUCH_SESSION_CLOCKWORK');
 $config = $clockwork !== '' ? '/testing-debug.yml' : '/production.yml';
+if ((string) getenv('TOUCH_SESSION_TRUSTED_PROXY') !== '') {
+    $config = '/trusted-proxy.yml';
+}
 $kernel = new Kernel(dirname(__DIR__) . ($errorPages ? '/csrf-error-pages.yml' : $config));
 $options = json_decode((string) getenv('TOUCH_SESSION_OPTIONS') ?: '[]', true, flags: JSON_THROW_ON_ERROR);
 $providers = [new SessionProvider($options)];

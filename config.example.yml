@@ -23,3 +23,5 @@ databases:
   #   path: ./database.sqlite
   # optional: name of the default connection (first one if omitted)
   # default: mysql
+# optional: proxies whose X-Forwarded-* headers are trusted (IPs, CIDR ranges or '*'), see the README
+# trusted_proxies: 127.0.0.1
