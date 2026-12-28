@@ -7,19 +7,22 @@ use Touch\Core\Contracts\AbstractServiceProvider;
 use Touch\Http\HtmlErrorRenderer;
 use Twig\Environment;
 
+use function DI\add;
 use function DI\autowire;
 use function DI\factory;
+use function DI\get;
 
 /**
- * Twig: registers `Twig\Environment` with the views folder of the `views` config key and, with `errorPages`, the
- * HtmlErrorRenderer that answers the errors as HTML pages to the clients that prefer HTML.
+ * Twig: registers `Twig\Environment` with the views folder of the `views` config key and the `path()` function for the
+ * URLs of the named routes and, with `errorPages`, the HtmlErrorRenderer that answers the errors as HTML pages to the
+ * clients that prefer HTML.
  *
  * @api
  */
 final class TwigProvider extends AbstractServiceProvider
 {
     /**
-     * Container entry with the Twig extensions that other plugins of Touch give to the environment, added to it with
+     * Container entry with the Twig extensions that the plugins of Touch give to the environment, added to it with
      * `DI\add()`. It is for those plugins only and can change.
      *
      * @internal
@@ -43,6 +46,7 @@ final class TwigProvider extends AbstractServiceProvider
         $this->requirePackage(Environment::class, 'twig/twig');
         $builder->addDefinitions([
             Environment::class => factory([EnvironmentFactory::class, 'create'])->parameter('options', $this->options),
+            self::EXTENSIONS => add([get(RouteExtension::class)]),
         ]);
         if ($this->errorPages) {
             $builder->addDefinitions([HtmlErrorRenderer::class => autowire(ErrorPages::class)]);

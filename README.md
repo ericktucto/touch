@@ -399,7 +399,8 @@ See the [PHP-DI documentation on compilation][phpdi-performance].
 
 ## Plugins
 Plugins live in `Touch\Plugin\*` and are service providers. Their packages are optional: when a plugin needs a
-package that is not installed, its provider throws a `MissingPackageException` telling you what to install.
+package that is not installed, its provider throws a `MissingPackageException` when the application is created, telling
+you what to install.
 
 ### Whoops
 Error pages. Install the package (as a dev dependency is fine) and add the provider before `Application::create()`:
@@ -486,9 +487,28 @@ inject it. `TwigProvider` accepts the `Twig\Environment` options:
 $kernel->addProvider(new TwigProvider(['cache' => dirname(__DIR__) . '/var/twig']));
 ```
 
-If `twig/twig` is not installed, the provider throws `MissingPackageException` when the application boots. Touch
+If `twig/twig` is not installed, the provider throws `MissingPackageException` when the application is created. Touch
 needs Twig 3.32.1 or later, because the versions before it have known security issues: if Composer does not let you
 update Touch, update both with `composer update ericktucto/touch twig/twig`.
+
+#### URLs of routes
+`path(name, params)` gives the path of a [named route](#named-routes), with the parameters that are not in its path in
+the query:
+
+```twig
+<a href="{{ path('users.show', {id: user.id}) }}">{{ user.name }}</a>
+{# /users/5?tab=posts #}
+<a href="{{ path('users.show', {id: 5, tab: 'posts'}) }}">Posts</a>
+```
+
+Unlike `generateUrl()`, it encodes the parameters of the path, so a `/`, a `?` or a space stays inside its parameter.
+The `/` are kept in a value that the pattern of the parameter matches, as with `{file:.+}`. Give it values that are not
+encoded yet. A parameter of the current route that you leave out is taken from the URL of the request, as
+`generateUrl()` does.
+
+There is no `url()` for absolute URLs: they depend on the request being served, which in a process that serves many is
+not the one of the container. Build it in the route and give it to the template, see
+[Named routes](#named-routes).
 
 #### Error pages
 The provider can also draw the errors (`404`, `500`...) as HTML pages. It is off by default:
@@ -600,7 +620,8 @@ use Illuminate\Events\Dispatcher;
 Model::setEventDispatcher(new Dispatcher());
 ```
 
-If `illuminate/database` is not installed, the provider throws `MissingPackageException` when the application boots.
+If `illuminate/database` is not installed, the provider throws `MissingPackageException` when the application is
+created.
 
 ### Clockwork
 Debugger. Install the package (as a dev dependency is fine) and add the provider before `Application::create()`:
@@ -788,7 +809,7 @@ $kernel->addProvider(new SessionProvider(['name' => 'app', 'cookie_secure' => tr
 - Do not print anything (`echo`, `dump()`...) before using the session. Without `output_buffering`, PHP cannot open its
   session once output has started, so Touch throws a `LogicException` with the file and line where it started.
 
-If a package is missing, the provider throws `MissingPackageException` when the application boots.
+If a package is missing, the provider throws `MissingPackageException` when the application is created.
 
 #### Sessions in a cache
 With `persistence.cache`, the sessions are kept in a [PSR-6][psr6] cache pool instead of in PHP's sessions. Everything
@@ -1017,6 +1038,46 @@ OPTIONS /    → 200  Allow: GET, HEAD, OPTIONS
 ```
 
 See the [league/route documentation][routing-doc] for everything the router can do. Touch adds a few helpers:
+
+#### Named routes
+Name a route with `setName()` and build its URL with `generateUrl()`, so that paths are written in one place. It works
+with [groups](#grouping-routes) too, and gives the path with their prefix:
+
+```php
+<?php
+// code ...
+$app->route()->get("/users/{id:number}", [UserController::class, "show"])->setName("users.show");
+
+$app->route()->generateUrl("users.show", ["id" => 5]);              // /users/5
+$app->route()->generateUrl("users.show", ["id" => 5, "page" => 2]); // /users/5?page=2
+$app->route()->generateUrl("users.show");                           // InvalidArgumentException, with the message
+// Missing required parameters {id:number} for route "users.show"
+```
+
+`generateUrl()` puts the parameters of the path as they are: encode with `rawurlencode()` a value that could have a
+`/`, a `?`, a `#` or a space. The ones that go to the query are encoded. A parameter of the route being served that you
+leave out is taken from its URL. The `$args` of a route come as they are in the URL, without decoding them: use
+`rawurldecode()` if you need the text.
+
+The URL has no scheme nor host. For an absolute one, resolve it against the URI of the request, which behind a proxy
+is the one the client used (see [Trusted proxies](#trusted-proxies)):
+
+```php
+<?php
+use GuzzleHttp\Psr7\Uri;
+use GuzzleHttp\Psr7\UriResolver;
+
+$app->route()->post("/users", function (Request $request) use ($app) {
+    // create the user...
+    $path = $app->route()->generateUrl("users.show", ["id" => 5]);
+    $url = (string) UriResolver::resolve($request->getUri(), new Uri($path)); // https://api.example.com/users/5
+
+    return Response::created(["id" => 5], $url);
+});
+```
+
+The host of the request is the one the client sent or, behind a trusted proxy, the one of `X-Forwarded-Host`. For a
+link that leaves the response, such as one in an email, use a base URL of your configuration instead.
 
 #### Request class
 A handler receives a PSR-7 request; type the parameter as `Touch\Http\Request` to get `query()`, `body()` and
