@@ -23,6 +23,7 @@ templates and error pages, sessions, a database ORM and debugging tools are opti
   - [Ecosystem](#ecosystem)
     - [Routing](#routing)
     - [Middleware](#middleware)
+    - [CORS](#cors)
   - [Public API and versioning](#public-api-and-versioning)
   - [Upgrading from v1.0.5-alpha](#upgrading-from-v105-alpha)
   - [Upgrading from v1.0.4-alpha](#upgrading-from-v104-alpha)
@@ -1252,6 +1253,66 @@ $app->route()->group('/api', new ApiRoutes, 'throttle.api');
 $app->route()->post('/login', [AuthController::class, 'login'])->lazyMiddleware('throttle.login');
 ```
 
+### CORS
+A browser only lets a page of another origin (another scheme, host or port) read the responses of your API if they
+have the CORS headers. `Touch\Http\CorsMiddleware` adds them. Give it the origins of your frontends and wrap the
+router with it:
+
+```yml
+frontend_url: ${FRONTEND_URL:-http://localhost:5173}
+```
+
+```php
+use Touch\Http\CorsMiddleware;
+
+$app->route()->wrap(new CorsMiddleware(origins: [$app->config('frontend_url')]));
+```
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `origins` | required | Exact origins (`scheme://host[:port]`), or `['*']` for any origin |
+| `methods` | `['*']` | Methods a preflight allows; `['*']` allows the one it asks for |
+| `headers` | `['*']` | Request headers a preflight allows; `['*']` allows those it asks for |
+| `exposedHeaders` | `[]` | Response headers that JavaScript can read, besides the safelisted ones |
+| `credentials` | `false` | Whether the browser can send cookies and HTTP authentication |
+| `maxAge` | `null` | Seconds a browser can keep a preflight answer (`Access-Control-Max-Age`); `null` sends nothing |
+
+An origin is compared as text with the `Origin` header, so write it as a browser does: lowercase, without path or
+trailing `/`, and without the default port (`https://app.example.com`, not `https://App.example.com:443/`). One that
+could never match throws `InvalidArgumentException`. Patterns such as `https://*.example.com` are not supported.
+
+**Use `wrap()`, not `middleware()`.** A global `middleware()` does not run on a `404` or a `405`, nor see the final
+`500`, and the browser hides from JavaScript a response without CORS headers: your frontend would only see a network
+error. With `wrap()`, every response has them, errors included. Add it before other wrappers that can answer by
+themselves, so that their responses have the headers too.
+
+**Preflight.** Before many requests (a JSON body, an `Authorization` header...) the browser asks for permission with
+an `OPTIONS` request, without credentials. The one of an allowed origin is answered by the middleware with a `204`,
+before the router, so an authentication middleware does not reject it with a `401`. The one of another origin goes on
+to the router, gets no `Access-Control-Allow-Origin`, and the browser blocks the request. CORS is not access control:
+it only restricts browsers, so your API still needs authentication.
+
+**Credentials.** With `credentials: true` the browser can send the cookies of your API from those origins (the page
+also has to ask for it, with `credentials: 'include'` in `fetch()`). It cannot be combined with `['*']`: any website
+could then read your API with the cookies of your user. Neither can the `'null'` origin, for the same reason: any
+website can send it from a sandboxed iframe. Both throw `InvalidArgumentException`. Without credentials, `'null'` is
+allowed only if you list it, or with `['*']`.
+
+**Exposed headers.** JavaScript reads only a few response headers, such as `Content-Type`. To read the `Location` of
+a `201` or a header of yours, list it:
+
+```php
+$app->route()->wrap(new CorsMiddleware(
+    origins: ['https://app.example.com'],
+    exposedHeaders: ['Location', 'X-Total-Count'],
+));
+```
+
+**Caches.** With a list of origins, every response has `Vary: Origin`, also without an allowed origin, so that a
+cache does not serve to one origin the headers of another. It is added to the `Vary` the response already has. With
+`['*']`, every response has `Access-Control-Allow-Origin: *`, also to a request without `Origin`, so it needs no
+`Vary`.
+
 ## Public API and versioning
 From the first stable release Touch follows [semantic versioning](https://semver.org): a minor or patch release does
 not break the public API, and only a major one can.
@@ -1275,7 +1336,7 @@ The `@api` classes, by namespace:
 | `Touch` | `Application` |
 | `Touch\Core` | `Kernel` |
 | `Touch\Core\Contracts` | `ServiceProvider`, `TerminableProvider`, `AbstractServiceProvider` |
-| `Touch\Http` | `Request`, `Response`, `Route`, `Router`, `TouchStrategy`, `InputValidator`, `ValidationException`, `HtmlErrorRenderer` |
+| `Touch\Http` | `Request`, `Response`, `Route`, `Router`, `CorsMiddleware`, `TouchStrategy`, `InputValidator`, `ValidationException`, `HtmlErrorRenderer` |
 | `Touch\Exceptions` | `InvalidConfigException`, `ConfigNotFoundException`, `MissingPackageException` |
 | `Touch\Plugin\Twig` | `TwigProvider`, `EngineTemplate` |
 | `Touch\Plugin\Eloquent` | `EloquentProvider` |
