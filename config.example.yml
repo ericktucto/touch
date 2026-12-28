@@ -1,3 +1,5 @@
+# Any value can read an environment variable: ${NAME}, or ${NAME:-default} when it is missing or empty.
+# A variable that is missing and has no default stops the application. $${NAME} is the literal text ${NAME}.
 env: local # local, testing or production
 # debug: true # optional, true or false. Shows exception details in 500 responses and enables Whoops
 #             and Clockwork.
@@ -14,7 +16,7 @@ databases:
     host: localhost
     dbname: application
     user: root
-    password:
+    password: ${DB_PASSWORD:-} # without ":-" the variable is required
   # sqlite example, uses the "path" key
   # local:
   #   driver: sqlite

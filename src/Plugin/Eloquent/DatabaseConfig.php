@@ -10,6 +10,27 @@ namespace Touch\Plugin\Eloquent;
 final class DatabaseConfig
 {
     /**
+     * The options that Laravel reads as booleans. A value from an environment variable is always text, and `"false"`
+     * would be true.
+     */
+    private const array BOOLEANS = [
+        'foreign_key_constraints',
+        'mask_bindings_in_exception_messages',
+        'multiple_active_result_sets',
+        'odbc',
+        'pooled',
+        'pooling',
+        'prefix_indexes',
+        'readonly',
+        'sticky',
+        'strict',
+        'use_db_after_connecting',
+        'use_native_json',
+        'use_native_jsonb',
+        'use_upsert_alias',
+    ];
+
+    /**
      * PHP turns a numeric name such as `"0"` into the int 0 when it is used as a key, so the names are not always
      * strings: cast them where a string is needed.
      *
@@ -76,6 +97,13 @@ final class DatabaseConfig
                     $connection[$laravel] = $connection[$touch];
                 }
                 unset($connection[$touch]);
+            }
+        }
+
+        foreach (self::BOOLEANS as $option) {
+            $value = $connection[$option] ?? null;
+            if (is_string($value) && in_array(strtolower($value), ['true', 'false'], true)) {
+                $connection[$option] = strtolower($value) === 'true';
             }
         }
 

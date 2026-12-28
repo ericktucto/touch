@@ -158,6 +158,30 @@ class EloquentProviderTest extends TestCase
     }
 
     #[Test]
+    public function the_booleans_of_laravel_accept_the_text_of_a_variable(): void
+    {
+        /** @var \Illuminate\Database\DatabaseManager $resolver */
+        $resolver = $this->resolver('env');
+        $connection = $resolver->connection('mysql');
+
+        $this->assertFalse($connection->getConfig('strict'));
+        $this->assertTrue($connection->getConfig('sticky'));
+        $this->assertSame('3306', $connection->getConfig('port'));
+        $this->assertSame('', $connection->getConfig('password'));
+    }
+
+    #[Test]
+    public function a_quoted_boolean_is_a_boolean_without_a_variable(): void
+    {
+        /** @var \Illuminate\Database\DatabaseManager $resolver */
+        $resolver = $this->resolver('quoted-booleans');
+        $connection = $resolver->connection('mysql');
+
+        $this->assertFalse($connection->getConfig('strict'));
+        $this->assertTrue($connection->getConfig('sticky'));
+    }
+
+    #[Test]
     public function without_provider_eloquent_is_not_in_the_core(): void
     {
         $container = $this->buildKernel('sqlite-memory', false)->getContainer();

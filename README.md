@@ -9,6 +9,7 @@ templates and error pages, sessions, a database ORM and debugging tools are opti
     - [1. Create config.yml](#1-create-configyml)
     - [2. Create index.php file](#2-create-indexphp-file)
     - [3. Optional config keys](#3-optional-config-keys)
+    - [Environment variables](#environment-variables)
   - [Errors](#errors)
   - [Packages](#packages)
   - [Service providers](#service-providers)
@@ -88,6 +89,66 @@ databases:
 
 `debug` must be a boolean (`true` or `false`), otherwise `InvalidConfigException` is thrown. When omitted it is `true`
 only with `env: local`. Never set it to `true` in production: it exposes exception details to clients.
+
+### Environment variables
+Any text value of the config can read environment variables, so that secrets stay out of the file and each
+environment (Docker, a cloud) is configured without touching it. The syntax is the one of Docker Compose:
+
+```yml
+env: ${APP_ENV:-production}
+debug: ${APP_DEBUG:-false}
+databases:
+  mysql:
+    driver: mysql
+    host: ${DB_HOST:-localhost}
+    password: ${DB_PASSWORD} # required
+```
+
+- `${NAME}` is the value of the variable. If it is not set, `Application::create()` throws `InvalidConfigException`
+  with the name of the variable and the config key. A variable that is set but empty gives an empty text.
+- `${NAME:-default}` uses `default` when the variable is not set or is empty. A default cannot hold `{` or `}`.
+- References work anywhere in a value, also in the middle of a text and in lists, but not in the names of the keys.
+- `$${NAME}` is the literal text `${NAME}`. Any other `$` is left as it is (`pa$$word` does not change), but a `${`
+  that is not one of these forms, such as a typo, throws `InvalidConfigException`.
+- In YAML, quote a value inside `[...]` or `{...}`, and one whose default has `: ` or ` #`.
+
+The variables are read from `$_ENV`, then `$_SERVER` and then `getenv()`. The names of the request are the exception:
+under FPM the web server puts what it knows of each request among the variables, and the client controls much of it.
+These are only read from the real environment of the process, never from `$_ENV` or `$_SERVER`:
+
+- those that start with `HTTP_` (the headers), `PHP_AUTH_` or `SSL_CLIENT_`;
+- the CGI and web server variables, such as `QUERY_STRING`, `REQUEST_URI`, `SCRIPT_NAME`, `CONTENT_TYPE`,
+  `REMOTE_ADDR`, `SERVER_NAME` or `HTTPS` ([the full list](src/Core/Factories/EnvInterpolator.php));
+- any of the above after `REDIRECT_` or `ORIG_`, which Apache and PHP add, such as `REDIRECT_QUERY_STRING`.
+
+Names of your application that only look alike, such as `REDIRECT_URI` or `REQUEST_TIMEOUT`, are read as any other.
+
+A value is always text, so a password such as `123456` is not turned into a number. `debug` also accepts `"true"` and
+`"false"`, in any case, and so do the boolean options of a database connection (`strict`, `foreign_key_constraints`,
+`sticky`...). That is so however they are written, which is a change from 1.7: a quoted `debug: "true"` was rejected,
+and a quoted `strict: "false"` counted as true. The variables are read every time the application is created, also with
+a [compiled container](#compiled-container): a variable that changes needs no new file.
+
+Touch does not load `.env` files. In production the variables are set by the environment (Docker, systemd, your
+hosting), and a `.env` file on a server is a common way to leak secrets, for instance from the public directory or a
+Docker image. For development, load one before creating the application, with
+[symfony/dotenv](https://symfony.com/doc/current/components/dotenv.html):
+
+```php
+// composer require symfony/dotenv
+$file = dirname(__DIR__) . '/.env';
+is_file($file) && (new Symfony\Component\Dotenv\Dotenv())->loadEnv($file, defaultEnv: 'local');
+```
+
+or with [vlucas/phpdotenv](https://github.com/vlucas/phpdotenv), which does nothing if there is no file:
+
+```php
+// composer require vlucas/phpdotenv
+Dotenv\Dotenv::createImmutable(dirname(__DIR__))->safeLoad();
+```
+
+`loadEnv()` of Symfony also sets `APP_ENV` when it is missing, to `dev` unless you give a `defaultEnv`, and `dev` is
+not an `env` that Touch accepts. Neither replaces a variable that the environment already has.
 
 ## Errors
 Errors are answered as `application/problem+json` ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)). An exception
@@ -447,6 +508,10 @@ Supported drivers are `mysql`, `pgsql`, `sqlite` and `sqlsrv`. Touch keys `dbnam
 and so are the Laravel ones (`database`, `username`); any other option (`port`, `charset`, `prefix`...) is passed
 as is. For `mysql`, `charset` defaults to `utf8mb4`. A relative sqlite path is relative to the directory of
 `config.yml`, and the file must exist (create it with `touch database.sqlite`); `:memory:` is also accepted.
+
+Values can come from [environment variables](#environment-variables). In the boolean options of Laravel (`strict`,
+`sticky`, `foreign_key_constraints`...) the texts `"true"` and `"false"` are read as booleans, also when quoted in the
+file.
 
 Models are regular Eloquent models, and the connection is set when the application boots:
 

@@ -63,8 +63,14 @@ class CoreBehaviorTest extends TestCase
     #[Test]
     public function example_config_is_read(): void
     {
-        $kernel = new Kernel('./config.example.yml');
-        $kernel->build();
+        $env = $_ENV;
+        $_ENV['DB_PASSWORD'] = 'secret';
+        try {
+            $kernel = new Kernel('./config.example.yml');
+            $kernel->build();
+        } finally {
+            $_ENV = $env;
+        }
         $config = $kernel->getContainer()->get('config');
 
         $this->assertSame('local', $config->get('env'));
@@ -76,7 +82,7 @@ class CoreBehaviorTest extends TestCase
                 'host' => 'localhost',
                 'dbname' => 'application',
                 'user' => 'root',
-                'password' => null,
+                'password' => 'secret',
             ],
         ], $config->get('databases'));
     }

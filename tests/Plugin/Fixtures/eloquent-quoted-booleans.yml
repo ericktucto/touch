@@ -1,0 +1,6 @@
+env: testing
+databases:
+  mysql:
+    driver: mysql
+    strict: "false"
+    sticky: "true"

@@ -7,7 +7,7 @@ use Touch\Exceptions\ConfigNotFoundException;
 use Touch\Exceptions\InvalidConfigException;
 
 /**
- * Loads the config file and checks its structure.
+ * Loads the config file, with its environment variables, and checks its structure.
  *
  * @internal
  */
@@ -18,7 +18,7 @@ final class Config
     public static function create(string $path): NoodlehausConfig
     {
         self::checkExistsConfig($path);
-        $config = NoodlehausConfig::load($path);
+        $config = InterpolatedConfig::load($path);
         $project_dir = dirname($path);
         $config->set('app.project_dir', $project_dir);
         self::checkStructConfig($config);
@@ -76,6 +76,11 @@ final class Config
             );
         }
         if ($config->has("debug")) {
+            // An environment variable is always text
+            $debug = $config->get("debug");
+            if (is_string($debug) && in_array(strtolower($debug), ["true", "false"], true)) {
+                $config->set("debug", strtolower($debug) === "true");
+            }
             if (!is_bool($config->get("debug"))) {
                 throw new InvalidConfigException("Config 'debug' must be true or false", 1);
             }

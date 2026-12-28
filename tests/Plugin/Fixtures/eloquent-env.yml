@@ -1,0 +1,9 @@
+env: testing
+databases:
+  mysql:
+    driver: mysql
+    strict: ${TOUCH_T_STRICT:-false}
+    sticky: "TRUE"
+    port: ${TOUCH_T_PORT:-3306}
+    password: ${TOUCH_T_DB_PASSWORD:-}
+    dbname: "0"
