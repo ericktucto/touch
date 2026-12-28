@@ -1267,6 +1267,58 @@ $validator = new InputValidator(["email" => ["required", "email"], "age" => ["in
 $data = $validator->validate($row); // only `email` and `age`
 ```
 
+#### Arguments of the routes
+A route is called with `($request, $args)`: the request and the parameters of its path. To call some routes with other
+arguments, for example a typed object, implement `Touch\Http\ArgumentResolver` and register it in the container,
+before creating the application (or in a service provider). This one gives a `Pagination` to the routes that ask for
+one as their first parameter:
+
+```php
+<?php
+use Psr\Http\Message\ServerRequestInterface;
+use Touch\Application;
+use Touch\Core\Kernel;
+use Touch\Http\ArgumentResolver;
+
+final class Pagination
+{
+    public function __construct(public readonly int $page) {}
+}
+
+final class PaginationResolver implements ArgumentResolver
+{
+    public function resolve(callable $handler, ServerRequestInterface $request, array $args): ?array
+    {
+        $parameters = (new ReflectionFunction(Closure::fromCallable($handler)))->getParameters();
+        $type = ($parameters[0] ?? null)?->getType();
+        if (!$type instanceof ReflectionNamedType || $type->getName() !== Pagination::class) {
+            return null; // not one of mine: the route gets ($request, $args)
+        }
+
+        return [new Pagination(max(1, (int) ($request->getQueryParams()["page"] ?? 1)))];
+    }
+}
+
+$kernel = new Kernel(dirname(__DIR__));
+$kernel->getBuilder()->addDefinitions([ArgumentResolver::class => \DI\autowire(PaginationResolver::class)]);
+$app = Application::create($kernel);
+
+$app->route()->get("/users", fn(Pagination $pagination) => ["page" => $pagination->page]); // GET /users?page=2
+```
+
+- `$handler` is the route ready to be called: a closure, `[$object, "method"]` with the object of the container, or an
+  invokable object. Its parameters can be read with reflection, as above.
+- Return the arguments as a list, in order, or by parameter name (`["pagination" => $pagination]`). `null` calls the
+  route with `($request, $args)`, so return it for every route you do not know.
+- Positional arguments go before named ones, every required parameter needs a value and `[]` calls the route with none.
+  Arguments the route cannot take, such as an unknown name, are a bug: a logged `500`.
+- The resolver runs after the middleware of the route and of its group, so a request they reject never reaches it. It
+  is not called for the automatic `OPTIONS` answer.
+- What it throws is answered as if the route had thrown it: a [`ValidationException`](#validation) is a `422`, an HTTP
+  exception keeps its status (a [malformed JSON body](#request-class) is a `400`), and anything else is a logged `500`.
+- The resolver only chooses the arguments: what the route returns becomes the response as usual.
+- There is one resolver per application. To combine several, make one that asks them in turn.
+
 #### Response class
 A route handler returns a `Psr\Http\Message\ResponseInterface`
 ([see doc](https://route.thephpleague.com/7.x/usage/)); `Touch\Http\Response` builds the common ones:
@@ -1548,7 +1600,7 @@ The `@api` classes, by namespace:
 | `Touch` | `Application` |
 | `Touch\Core` | `Kernel` |
 | `Touch\Core\Contracts` | `ServiceProvider`, `TerminableProvider`, `AbstractServiceProvider` |
-| `Touch\Http` | `Request`, `Response`, `Route`, `Router`, `CorsMiddleware`, `TouchStrategy`, `InputValidator`, `ValidationException`, `HtmlErrorRenderer` |
+| `Touch\Http` | `Request`, `Response`, `Route`, `Router`, `CorsMiddleware`, `TouchStrategy`, `InputValidator`, `ValidationException`, `HtmlErrorRenderer`, `ArgumentResolver` |
 | `Touch\Exceptions` | `InvalidConfigException`, `ConfigNotFoundException`, `MissingPackageException` |
 | `Touch\Plugin\Twig` | `TwigProvider`, `EngineTemplate` |
 | `Touch\Plugin\Eloquent` | `EloquentProvider` |

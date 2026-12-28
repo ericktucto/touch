@@ -4,6 +4,7 @@ namespace Touch\Http;
 
 use League\Route\Http\Exception\MethodNotAllowedException;
 use League\Route\Http\Exception\NotFoundException;
+use League\Route\Route;
 use League\Route\Strategy\JsonStrategy;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -16,7 +17,8 @@ use Touch\Log\ErrorLogLogger;
 
 /**
  * league/route's JSON strategy with the errors of Touch (problem+json, or HTML with an HtmlErrorRenderer; 404 and 405
- * included). With debug, a DebugErrorPage draws the 500s for a client that prefers HTML.
+ * included). With debug, a DebugErrorPage draws the 500s for a client that prefers HTML. With an ArgumentResolver, it
+ * decides the arguments of the routes.
  *
  * The `$debugErrorPage` parameter of the constructor takes an `@internal` type: it is there for the plugins of Touch.
  *
@@ -33,6 +35,7 @@ final class TouchStrategy extends JsonStrategy
         ?LoggerInterface $logger = null,
         private readonly ?HtmlErrorRenderer $htmlErrorRenderer = null,
         private readonly ?DebugErrorPage $debugErrorPage = null,
+        private readonly ?ArgumentResolver $argumentResolver = null,
     ) {
         parent::__construct($responseFactory, $jsonFlags);
         // In place of the one of JsonStrategy, which gives a Content-Type also to the responses without a body.
@@ -60,6 +63,40 @@ final class TouchStrategy extends JsonStrategy
             $this->htmlErrorRenderer,
             $this->debugErrorPage,
         );
+    }
+
+    /**
+     * As JsonStrategy's, except that the ArgumentResolver can choose the arguments of the route.
+     */
+    #[\Override]
+    public function invokeRouteCallable(Route $route, ServerRequestInterface $request): ResponseInterface
+    {
+        $handler = $route->getCallable($this->getContainer());
+        $response = $handler(...$this->arguments($handler, $request, $route->getVars()));
+
+        // The same as in league/route 7's JsonStrategy::invokeRouteCallable(), which calls the route itself.
+        if ($this->isJsonSerializable($response)) {
+            $body = json_encode($response, $this->jsonFlags);
+            $response = $this->responseFactory->createResponse();
+            if (is_string($body)) {
+                $response->getBody()->write($body);
+            }
+        }
+
+        return $this->decorateResponse($response);
+    }
+
+    /**
+     * @param array<string, string> $args
+     * @return array<array-key, mixed>
+     */
+    private function arguments(callable $handler, ServerRequestInterface $request, array $args): array
+    {
+        $resolved = $handler instanceof AutomaticOptions
+            ? null
+            : $this->argumentResolver?->resolve($handler, $request, $args);
+
+        return $resolved ?? [$request, $args];
     }
 
     /**
@@ -97,7 +134,9 @@ final class TouchStrategy extends JsonStrategy
     #[\Override]
     public function getOptionsCallable(array $methods): callable
     {
-        return parent::getOptionsCallable(self::allowed($methods));
+        $answer = parent::getOptionsCallable(self::allowed($methods));
+
+        return new AutomaticOptions($answer(...));
     }
 
     /**

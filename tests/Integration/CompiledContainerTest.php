@@ -11,6 +11,7 @@ use Psr\Http\Message\ResponseInterface;
 use Touch\Application;
 use Touch\Core\Contracts\AbstractServiceProvider;
 use Touch\Core\Kernel;
+use Touch\Tests\Integration\Fixtures\Arguments\GreetingController;
 use Touch\Tests\Integration\Fixtures\Definitions\Objects\Foo;
 
 use function DI\factory;
@@ -105,6 +106,20 @@ class CompiledContainerTest extends TestCase
 
         $this->assertInstanceOf(CompiledContainer::class, $container);
         $this->assertTrue($container->get(Foo::class)->isFoo());
+    }
+
+    #[Test]
+    public function an_argument_resolver_of_the_definitions_works_on_a_compiled_container(): void
+    {
+        $kernel = new Kernel(__DIR__ . '/Fixtures/Arguments');
+        $kernel->getBuilder()->enableCompilation($this->cache, 'CompiledContainer' . bin2hex(random_bytes(6)));
+        $app = Application::create($kernel);
+        $app->route()->get('/greet', [GreetingController::class, 'greet']);
+
+        $response = $this->handle($app, 'GET', '/greet');
+
+        $this->assertInstanceOf(CompiledContainer::class, $app->getContainer());
+        $this->assertSame('{"hello":"ana"}', (string) $response->getBody());
     }
 
     public static function containerModes(): array
