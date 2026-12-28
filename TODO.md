@@ -28,8 +28,8 @@ Primera estable publicada como `v1.1.0`; después, `v1.1.1` (contenedor compilad
 nivel 3, `with*()` de `Request` que devuelven `Request` y la clave `definitions` con el contenedor compilado) y la
 Fase 4 como `v1.3.0` (errores en HTML, sesiones y CSRF), `v1.3.1` (Twig 3.32.1 como mínimo), `v1.3.2` (funciones
 CSRF de Twig sin token), la Fase 5 como `v1.4.0` (volver al formulario con los errores), `v1.5.0` (las sesiones en
-Clockwork y `Router::wrap(outermost: true)`), `v1.5.1` (contraseñas ocultas en lo que guarda Clockwork) y `v1.6.0`
-(Whoops dentro del router).
+Clockwork y `Router::wrap(outermost: true)`), `v1.5.1` (contraseñas ocultas en lo que guarda Clockwork), `v1.6.0`
+(Whoops dentro del router) y `v1.7.0` (sesiones en una caché PSR-6).
 Desde `v1.1.0` Touch sigue SemVer (sección "Public API and versioning" del README): un cambio que rompa la API
 pública espera a una 2.0. Lo pendiente está en "Más adelante".
 
@@ -45,11 +45,6 @@ Sin fase asignada, de mayor a menor prioridad.
       `$_SESSION` de la petición anterior en un proceso de larga vida. Al menos dos tocan la seguridad (ese
       `$_SESSION`, que puede dar a un usuario los datos de otro, y el strict mode apagado): decidir si van por su canal
       privado de seguridad en vez de en issues públicas.
-
-### Prioridad baja
-
-- [ ] Guardar la sesión en una caché PSR-6 con `mezzio/mezzio-session-cache`, como opción de `SessionProvider` (quedó
-      fuera de la Fase 4).
 
 ### Esperan a otros proyectos
 
@@ -626,3 +621,96 @@ Versión: `v1.6.0`, porque nada rompe compatibilidad y Whoops ve más errores.
       `v1.6.0`.
 
 Publicada en Packagist como `v1.6.0`.
+
+### `v1.7.0`: sesiones en una caché PSR-6
+
+**Por qué ahora.** El 2026-12-27 se decidió hacerla ya. La recomendación era esperar a que una aplicación la pidiera,
+porque con PHP-FPM las sesiones en Redis ya funcionan con `session.save_handler`, y es una segunda persistencia entera.
+Se hace ahora para que las sesiones de Touch puedan funcionar sin `$_SESSION`, sin `session_start()` y sin `php.ini`,
+que es lo que necesitan los servidores de larga vida (RoadRunner, Swoole, FrankenPHP en modo worker), y para que una
+aplicación pueda guardarlas en la caché que ya tiene.
+
+**Objetivo:** con `SessionProvider(['persistence' => ['cache' => ['pool' => '...']]])`, la sesión se guarda en un pool
+PSR-6 del contenedor, y todo lo demás funciona igual: CSRF, flash, volver al formulario y el informe de Clockwork.
+
+**Terminado cuando:** con la caché, los tests de punta a punta de las sesiones pasen igual que con las de PHP (login
+con `regenerate()`, flash, formulario, CSRF y logout); un id inventado, uno con caracteres que PSR-6 prohíbe y un fallo
+al guardar respondan como dicen las decisiones; dos peticiones en paralelo tras un cambio no pierdan la sesión; sin la
+caché, todo responda igual que en `v1.6.0`; y `composer check` y la suite de sesiones sin Twig sigan en verde.
+
+#### Decisiones
+
+1. **Una persistencia propia sobre PSR-6, no `mezzio/mezzio-session-cache`.** Su persistencia (1.18) usa un solo
+   número para la vida de la sesión en la caché (segundos), la de la cookie y las cabeceras de caché (minutos), cambia
+   el id en cada cambio, acepta ids inventados si eso se apaga, usa la cookie como clave PSR-6 sin validarla y no mira
+   si `save()` falla. Arreglarlo envolviéndola tocaría todos sus métodos y dependería de sus detalles internos. Touch ya
+   usa de `mezzio/mezzio-session` la `Session` y sus traits de la cookie y las cabeceras: basta con añadir `psr/cache`
+   y la implementación que elija la aplicación (Symfony Cache, laminas-cache...).
+2. **El pool es un id del contenedor** (`persistence.cache.pool`, obligatorio), no un objeto: las opciones van en las
+   definiciones, y el contenedor compilado no puede guardar objetos. Además el pool lo configura la aplicación (Redis,
+   una base de datos...) como cualquier otro servicio. Se recomienda uno propio para las sesiones, porque un `clear()`
+   de la caché de la aplicación las cerraría todas. Al crear la aplicación se comprueba con `has()`; que sea un
+   `CacheItemPoolInterface`, al primer uso: pedirlo en `boot()` lo crearía en cada petición, también en las de la API
+   que no usan la sesión.
+3. **El id solo cambia con `regenerate()`** (login, logout), como con las sesiones de PHP. Cambiarlo en cada cambio,
+   como hace Mezzio, deja sin sesión a la segunda de dos peticiones en paralelo, que llega con el id que ya se borró.
+4. **Solo valen los ids con el formato de Touch que existen en la caché:** 32 caracteres hexadecimales, de 16 bytes de
+   `random_bytes()`. Un id inventado por el cliente se guardaría tal cual (fijación de sesión: es lo que evita
+   `session.use_strict_mode` en PHP), y uno con `{}()/\@:` haría lanzar al pool, porque PSR-6 los prohíbe en las
+   claves. Un id que no vale es como no tener cookie. La clave en la caché no lleva el id, sino `touch.session.` y
+   los 32 primeros caracteres de su SHA-256: las implementaciones registran las claves en su logger (Symfony Cache lo
+   hace), y el id es lo que da acceso a la sesión. Son 46 caracteres, dentro de los 64 que PSR-6 garantiza.
+5. **Los fallos responden `500` y se registran, como hoy.** Si el pool lanza al leer, o al guardar `save()` lanza o
+   devuelve `false`, la petición responde `500` sin la cookie. Mezzio no mira ese `false` y la sesión se perdería en
+   silencio. Lo que el pool no avisa no se puede detectar (comprobar qué hace Symfony Cache con un Redis caído) y se
+   documenta.
+6. **La vida de la sesión es `persistence.cache.lifetime`**, en segundos, por defecto `session.gc_maxlifetime`, como
+   con las sesiones de PHP. No sirve `cache_expire`: ya son los minutos de las cabeceras de caché. Se renueva en cada
+   petición que usa la sesión, aunque no cambie, porque PHP también cuenta la vida desde el último acceso; PSR-6 no
+   puede renovar sin escribir, así que es una escritura por petición que usa la sesión, como el driver de caché de
+   Laravel. La cookie se manda como hoy: cuando la sesión cambia.
+7. **Sin bloqueo.** Dos peticiones a la vez pueden pisarse los cambios, como con `non_locking`. PSR-6 no tiene
+   bloqueos, y añadirlos pediría otra dependencia (p. ej. `symfony/lock`). Se documenta, y en Clockwork sale como
+   `Non-locking: yes`.
+8. **Una sesión que queda vacía se borra de la caché y su cookie se manda caducada:** no queda nada que guardar, ni
+   un id que no apunta a nada. La cookie caducada solo va si la petición traía una. Por lo mismo, un `regenerate()`
+   que no guarda ningún dato no deja sesión, a diferencia de PHP.
+9. **Lo demás no cambia.** Las opciones de la cookie y de las cabeceras (`name`, `cookie_*`, `cache_limiter`,
+   `cache_expire`) valen igual, con los mismos valores por defecto, de `php.ini` y de Touch. `persistence.ext` y
+   `persistence.cache` no van juntos. Con la caché, Touch no toca `session.use_strict_mode` y no necesita
+   `mezzio/mezzio-session-ext`, solo `mezzio/mezzio-session`, `mezzio/mezzio-flash` y `psr/cache`. Sigue pidiendo
+   `session.auto_start` apagado: con él, PHP abriría su propia sesión en cada petición, con su cookie, sus cabeceras
+   de caché y el bloqueo de un archivo. Sin `lifetime` y con `session.gc_maxlifetime` en 0 o menos, la aplicación no
+   se crea: las sesiones caducarían al guardarse. CSRF, flash, el formulario y el informe para Clockwork usan una
+   interfaz interna (`TrackedPersistence`) que implementan las dos persistencias.
+10. **Sin bloqueo, cada escritura mira lo que hay en la caché** (decidido al implementar, para la decisión 7):
+    - Con un id que ya existía, solo se escribe si la entrada sigue en la caché. Si no, una petición lenta reviviría
+      la sesión que un logout en paralelo acaba de cerrar, y mandaría su cookie. Sus cambios se descartan sin error.
+      Reduce el riesgo, no lo elimina: entre leer y guardar queda una ventana que PSR-6 no permite cerrar.
+    - Si al escribir la entrada no está, se comprueba que el pool responde borrando una clave que nunca es una
+      sesión (`touch.session.probe`). Si falla, `500`. Symfony Cache convierte un error de lectura en "no está", y
+      sin esto un Redis caído a mitad de petición parecería un logout. Con la clave de la sesión, una lectura que
+      fallara una sola vez borraría una sesión viva.
+    - Renovar la vida de una sesión sin cambios guarda lo que tiene la caché en ese momento, no lo que leyó la
+      petición, para no pisar lo que otra guardó mientras tanto. Cuesta una lectura más.
+    - Con la caché no se lanza `LogicException` si ya hubo salida antes de la respuesta, como con PHP: la sesión no
+      depende de las cabeceras de PHP, y `headers_sent()` no es fiable en un servidor de larga vida. Sin
+      `output_buffering`, la sesión se guarda pero la cookie no llega, y `ResponseEmitter` lo registra: lo dice el
+      README.
+
+Fuera: bloqueo, PSR-16 y otras persistencias, y pasar las sesiones de una persistencia a otra.
+
+#### Pasos
+
+Versión: `v1.7.0`, porque es una opción nueva y nada rompe compatibilidad.
+
+- [x] 1. La persistencia (decisiones 1, 3 a 8 y 10) y sus opciones en `SessionProvider` (decisiones 2 y 9):
+      `TrackedPersistence`, `CachePersistence` y la validación de `persistence.cache`. Tests con un pool en memoria
+      que valida las claves como pide PSR-6 (el `ArrayAdapter` de `symfony/cache` solo lo hace con `zend.assertions`),
+      un pool que falla, y `symfony/cache` en dev.
+- [x] 2. De punta a punta y documentación: el fixture `SessionServer` con la caché (un pool de archivos de
+      `symfony/cache` en un directorio temporal), los mismos casos que con las sesiones de PHP, los de las decisiones
+      3 a 5 y 8, Clockwork en los dos órdenes y el contenedor compilado. CI (`symfony/cache` en el job "Core without
+      plugins"), `suggest` de composer y README. Publicar `v1.7.0`.
+
+Publicada en Packagist como `v1.7.0`.
