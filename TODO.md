@@ -31,7 +31,8 @@ CSRF de Twig sin token), la Fase 5 como `v1.4.0` (volver al formulario con los e
 Clockwork y `Router::wrap(outermost: true)`), `v1.5.1` (contraseñas ocultas en lo que guarda Clockwork), `v1.6.0`
 (Whoops dentro del router), `v1.7.0` (sesiones en una caché PSR-6), `v1.8.0` (variables de entorno en la
 configuración y CORS), `v1.9.0` (respuestas, proxies de confianza, URLs de rutas y Monolog), `v1.9.1` (un
-JSON mal formado responde `400`) y `v1.10.0` (`ArgumentResolver`, los argumentos de las rutas).
+JSON mal formado responde `400`), `v1.10.0` (`ArgumentResolver`, los argumentos de las rutas) y `v1.11.0` (límite
+de peticiones).
 Desde `v1.1.0` Touch sigue SemVer (sección "Public API and versioning" del README): un cambio que rompa la API
 pública espera a una 2.0. Lo pendiente está en "Más adelante".
 
@@ -56,9 +57,6 @@ decisiones de diseño) o grande (un plugin o un sistema entero). Cada una dice s
 (decisiones habituales que se toman con el plan y quedan anotadas en él) o si **necesita al autor** (una decisión
 que cambia lo que hace Touch, o algo que solo puede hacer él).
 
-- [ ] Límite de peticiones (`429` con `Retry-After`). Mediano: necesita los proxies para la IP real, y PSR-6 no tiene
-      incremento atómico. **Necesita al autor:** dónde se cuentan las peticiones (PSR-6 sin atomicidad, PSR-16,
-      Redis) y por qué se cuentan (IP, usuario, token).
 - [ ] Consola (`routes:list`, borrar el contenedor compilado, `serve`). Grande. **Necesita al autor:** si va en
       Touch o en un proyecto aparte (el 2026-12-28 aún no lo tenía claro), qué comandos trae, el nombre del
       ejecutable y si usa `symfony/console`.
@@ -82,7 +80,7 @@ una: crear el repositorio en GitHub y el paquete en Packagist con su cuenta.
       de los dos o en un tercer paquete; y la forma de su API, que queda fija hasta su 2.0.
 - [ ] `touch-migrations`: migraciones para Eloquent. Grande. Necesita correr comandos, así que depende de lo que se
       decida con la consola. **Necesita al autor**, con la consola.
-- [ ] `touch-data` (nombre de trabajo): el body validado a objetos con tipos (DTO). Grande. Decidido por el autor el
+- [x] `touch-data`: el body validado a objetos con tipos (DTO). Grande. Decidido por el autor el
       2026-12-28:
       - va en un paquete aparte, y Touch da un punto de extensión pequeño y `@api` para que la ruta reciba el DTO como
         parámetro, ya validado;
@@ -107,9 +105,9 @@ una: crear el repositorio en GitHub y el paquete en Packagist con su cuenta.
         para un `int`) da `422`, como hace Valinor, o `404` (con `{id:number}` en la ruta ya no llega). El punto de
         extensión en Touch es `ArgumentResolver` (`v1.10.0`). El paquete tiene que convertir el `MappingError` de
         Valinor en una `ValidationException` dentro de `resolve()`: si no, es un `500`.
-      El autor creó el repositorio `ericktucto/touch-data` el 2026-12-28. Las decisiones de su primera versión
-      (`v0.1.0`) y lo que sigue están en el `TODO.md` de ese repositorio. **Necesita al autor:** enviar el paquete a
-      Packagist.
+      El autor creó el repositorio `ericktucto/touch-data` el 2026-12-28, y se publicó
+      en Packagist como `v0.1.0` el mismo día. Las decisiones de esa versión y lo que sigue están en el `TODO.md` de
+      ese repositorio.
 - [ ] Proyecto base (`composer create-project`). Mediano.
 
 ### Esperan a otros proyectos
@@ -1109,3 +1107,70 @@ Touch); y `composer check` siga en verde, también la suite `core` sin los paque
 - [x] 3. Publicar `v1.10.0`.
 
 Publicada en Packagist como `v1.10.0`.
+
+### `v1.11.0`: límite de peticiones
+
+**Por qué.** Es lo más común que le faltaba a una API después de `touch-data`. El 2026-12-28 el autor decidió que
+sea un middleware que se pone a mano en una ruta o un grupo, que se cuente en una caché PSR-6 y con token bucket.
+
+**Objetivo:** que una ruta o un grupo limite cuántas peticiones acepta de cada cliente y responda `429` con
+`Retry-After` cuando se pasan.
+
+**Terminado cuando:** funcione con tests en la suite `core`, sin los paquetes de los plugins; sin ponerlo, todo
+responda igual que en `v1.10.0`; y `composer check` siga en verde.
+
+#### Decisiones
+
+1. **Un middleware que se pone a mano**, decidido por el autor: `->middleware(new RateLimit(...))` en una ruta o
+   un grupo, o en el tercer parámetro de `group()`. Sin él, nada se limita.
+   ```php
+   $storage = new CacheRateLimitStorage($pool); // cualquier pool PSR-6
+   $app->route()->post('/login', $login)->middleware(new RateLimit($storage, 'login', max: 5, perSeconds: 60));
+   ```
+2. **Token bucket**, decidido por el autor: cada cliente tiene un balde de `max` fichas que se rellena con `max`
+   fichas cada `perSeconds`, poco a poco; cada petición gasta una. Permite una ráfaga de hasta `max` y después el
+   ritmo del relleno, sin el doble que deja pasar una ventana fija en el cambio de minuto.
+3. **Se cuenta en una caché PSR-6**, decidido por el autor: cualquier pool (archivos, Redis o APCu con
+   `symfony/cache`), como las sesiones. No es atómico: con peticiones a la vez del mismo cliente, unas pocas pueden
+   pasar del límite, y el README lo dice. El almacén es una interfaz `@api`, `RateLimitStorage`, para que uno
+   atómico (Redis con un script) pueda llegar en una versión menor. `psr/cache` y `psr/clock` pasan a `require`:
+   solo son interfaces, como `psr/log`.
+4. **Cada límite tiene un nombre y cuenta por cliente.** El cliente es la IP de `clientIp()` (con los proxies de
+   confianza) o lo que devuelva una función `by` (el id del usuario, el token), para cuando hay autenticación. El
+   nombre es obligatorio: dos límites con nombres distintos no comparten fichas, y el mismo nombre en varias rutas
+   las comparte. La clave de la caché es un hash del nombre y del cliente, así cumple las reglas de PSR-6 y la caché
+   no guarda las IPs a la vista (es un hash, no un cifrado: ver abajo).
+5. **La respuesta:** cuando no quedan fichas, un `429` como los demás errores (problem+json, o la página de error en
+   HTML) con `Retry-After` en segundos (RFC 9110). Las respuestas que pasan llevan `X-RateLimit-Limit` y
+   `X-RateLimit-Remaining`, como Laravel y GitHub; las cabeceras del borrador del IETF (`RateLimit`,
+   `RateLimit-Policy`) aún cambian y no se usan.
+6. **Si la caché falla**, la excepción sigue su camino: un `500` que se registra, como las sesiones en caché.
+7. **Versión `v1.11.0`**: añade API pública sin romper nada.
+   - **Decidido al implementar y en la revisión:**
+     - **Una IPv6 cuenta por su prefijo `/64`**: un cliente suele tener un `/64` entero y podría ir cambiando de
+       dirección. Una IPv4 cuenta entera. Con `by`, cuenta lo que devuelva.
+     - **Si `by` devuelve `null` o `''`** (un visitante sin usuario), cuenta la IP. El README avisa que `by` debe usar
+       lo que dejó la autenticación, nunca una cabecera del cliente, que podría elegir cualquier balde.
+     - **La IP sale del mismo sitio que `clientIp()`**, también si un middleware cambió la petición por otra PSR-7.
+       Las peticiones sin dirección (sin `REMOTE_ADDR`) comparten un balde.
+     - **La clave es un hash, no un cifrado**: quien lea la caché podría adivinar las IPs probándolas todas. Lo dicen
+       el docblock y el README.
+     - **Topes**: `max` hasta 1 000 000 y `perSeconds` hasta un año, para que ningún cálculo se desborde. El almacén
+       también acota lo que calcula, porque es `@api` y se puede llamar directamente.
+     - **El almacén lleva su propio reloj**: `take()` no recibe la hora, y uno con Redis usará la de Redis.
+     - **Un valor en la caché que no es un balde** cuenta como balde lleno, sin avisos ni errores.
+     - **Si la caché no guarda** (`save()` devuelve `false`), es un `500`: muchas cachés no lanzan cuando están
+       caídas, y el límite quedaría apagado sin que nadie lo sepa. Un rechazo no escribe en la caché: el último balde
+       guardado basta.
+     - **Es para rutas y grupos**: con `wrap()` contaría también los `404` y `405`, y como `middleware()` global las
+       respuestas automáticas a `OPTIONS`, que en una ruta o un grupo no cuentan. `HEAD` cuenta como `GET`.
+     - **Un reloj que retrocede no rellena dos veces**: el balde guarda la hora más tardía de las dos.
+     - **Las cabeceras de dos límites en una ruta** son las del exterior, y una respuesta de error de la ruta (un
+       `422`) gasta ficha pero no las lleva. Lo dice el README.
+
+#### Pasos
+
+- [x] 1. `RateLimit`, `RateLimitStorage`, `CacheRateLimitStorage` y el resultado que devuelve el almacén, con tests
+      (balde lleno, ráfaga, relleno con el tiempo, `429` con `Retry-After`, cabeceras, nombres y clientes
+      distintos, `by`, proxies de confianza, en una ruta y en un grupo, la caché que falla) y el README.
+- [x] 2. Publicar `v1.11.0`.
