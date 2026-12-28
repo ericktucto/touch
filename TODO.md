@@ -30,8 +30,8 @@ Fase 4 como `v1.3.0` (errores en HTML, sesiones y CSRF), `v1.3.1` (Twig 3.32.1 c
 CSRF de Twig sin token), la Fase 5 como `v1.4.0` (volver al formulario con los errores), `v1.5.0` (las sesiones en
 Clockwork y `Router::wrap(outermost: true)`), `v1.5.1` (contraseñas ocultas en lo que guarda Clockwork), `v1.6.0`
 (Whoops dentro del router), `v1.7.0` (sesiones en una caché PSR-6), `v1.8.0` (variables de entorno en la
-configuración y CORS), `v1.9.0` (respuestas, proxies de confianza, URLs de rutas y Monolog) y `v1.9.1` (un
-JSON mal formado responde `400`).
+configuración y CORS), `v1.9.0` (respuestas, proxies de confianza, URLs de rutas y Monolog), `v1.9.1` (un
+JSON mal formado responde `400`) y `v1.10.0` (`ArgumentResolver`, los argumentos de las rutas).
 Desde `v1.1.0` Touch sigue SemVer (sección "Public API and versioning" del README): un cambio que rompa la API
 pública espera a una 2.0. Lo pendiente está en "Más adelante".
 
@@ -56,24 +56,59 @@ decisiones de diseño) o grande (un plugin o un sistema entero). Cada una dice s
 (decisiones habituales que se toman con el plan y quedan anotadas en él) o si **necesita al autor** (una decisión
 que cambia lo que hace Touch, o algo que solo puede hacer él).
 
-- [ ] Autenticación por token (Bearer, API keys o JWT). Grande. **Necesita al autor:** tokens opacos guardados en la
-      base de datos o JWT (y con qué librería), de dónde sale el usuario, y si hay permisos por token.
-- [ ] Cliente de tests: enviar una petición a la aplicación sin servidor y comprobar la respuesta. Mediano.
-      **Necesita al autor:** su API será pública (`@api`) y queda fija hasta la 2.0, y hay que decidir si depende de
-      PHPUnit.
 - [ ] Límite de peticiones (`429` con `Retry-After`). Mediano: necesita los proxies para la IP real, y PSR-6 no tiene
       incremento atómico. **Necesita al autor:** dónde se cuentan las peticiones (PSR-6 sin atomicidad, PSR-16,
       Redis) y por qué se cuentan (IP, usuario, token).
-- [ ] Body validado a objetos con tipos (DTO). Grande. **Necesita al autor:** código propio o una librería
-      (Valinor, Symfony Serializer).
-- [ ] Migraciones para Eloquent. Grande: necesita la consola. **Necesita al autor**, con la consola.
-- [ ] Consola (`routes:list`, borrar el contenedor compilado, `serve`). Grande. **Necesita al autor:** qué comandos
-      trae, el nombre del ejecutable y si es un plugin con `symfony/console`.
-- [ ] Proyecto base (`composer create-project`). Mediano: es otro repositorio y otro paquete. **Necesita al autor:**
-      crear el repositorio en GitHub y el paquete en Packagist con su cuenta.
+- [ ] Consola (`routes:list`, borrar el contenedor compilado, `serve`). Grande. **Necesita al autor:** si va en
+      Touch o en un proyecto aparte (el 2026-12-28 aún no lo tenía claro), qué comandos trae, el nombre del
+      ejecutable y si usa `symfony/console`.
 - [ ] Más adelante aún: OpenAPI desde las rutas y `validate()`, modo worker (FrankenPHP, RoadRunner), eventos
       (PSR-14), caché como servicio y caché HTTP (`ETag`), correo y colas, traducción de los mensajes de validación,
       ruta de salud y modo mantenimiento, y rutas con atributos.
+
+### En proyectos aparte
+
+El 2026-12-28 el autor decidió que estas van en proyectos aparte, cada uno con su repositorio y su paquete: así el
+núcleo sigue mínimo y cada paquete trae sus dependencias (una librería de JWT, Pest, PHPUnit) solo a quien lo
+instala. Usan Touch como cualquier aplicación, así que todo lo que necesiten de Touch tiene que ser `@api`; si falta
+algo, se añade a Touch en una versión menor. Touch no los conoce. **Necesitan al autor**, además de lo que dice cada
+una: crear el repositorio en GitHub y el paquete en Packagist con su cuenta.
+
+- [ ] `touch-auth`: autenticación por token (Bearer, API keys o JWT). Grande. **Necesita al autor:** tokens opacos
+      guardados en la base de datos o JWT (y con qué librería), de dónde sale el usuario, y si hay permisos por token.
+- [ ] `touch-pest-testing` y `touch-phpunit-testing`: cliente de tests, que envía una petición a la aplicación sin
+      servidor y comprueba la respuesta. Mediano. Uno por cada framework de tests, así ninguno obliga a instalar el
+      otro. **Necesita al autor:** dónde va lo que comparten (enviar la petición y leer la respuesta): en Touch, en uno
+      de los dos o en un tercer paquete; y la forma de su API, que queda fija hasta su 2.0.
+- [ ] `touch-migrations`: migraciones para Eloquent. Grande. Necesita correr comandos, así que depende de lo que se
+      decida con la consola. **Necesita al autor**, con la consola.
+- [ ] `touch-data` (nombre de trabajo): el body validado a objetos con tipos (DTO). Grande. Decidido por el autor el
+      2026-12-28:
+      - va en un paquete aparte, y Touch da un punto de extensión pequeño y `@api` para que la ruta reciba el DTO como
+        parámetro, ya validado;
+      - las dos formas conviven: `validate()` con arrays se queda como está, y quien quiera usa el DTO;
+      - lo primero es que se lea fácil, tanto el DTO como el código del paquete;
+      - con Valinor (`cuyz/valinor`), no con Symfony Serializer y Validator. Se compararon el 2026-12-28 con el mismo
+        DTO (Valinor 2.8.1, Symfony 8.2.2). Valinor es un solo paquete contra 17; lo que dicen los tipos va en los
+        tipos (`int<18, max>`, `non-empty-string`, la sintaxis de psalm que ya usa Touch); el código que lo conecta
+        es corto; da todos los errores de una vez y sin nombres de clases; y ya mapea una petición PSR-7 a los
+        parámetros de una función (`HttpRequest::fromPsr()`, `#[FromRoute]`, `#[FromQuery]`, `#[FromBody]`), que es
+        lo que necesita el punto de extensión. Symfony trae más de 50 reglas y sus traducciones, pero separa los
+        errores de tipos de los de reglas (el cliente los recibe en dos rondas) y sus mensajes de tipos muestran el
+        nombre de la clase.
+      - **Lo que cuesta Valinor:** escribir en el paquete las reglas comunes (`Email`, `Length`, `Range`, `Regex`...)
+        como atributos, con un test cada una, porque Valinor no aplica ni avisa de un atributo cuyos tipos no
+        coinciden con los de la propiedad (comprobado: `array` en una propiedad `list<string>`); avisarlo en su
+        README para quien escriba reglas propias; y cambiar sus mensajes técnicos por unos claros.
+      - **Queda por decidir al planificarlo:** si las claves que sobran son un error (lo que hace Valinor) o se
+        ignoran; convertir `"30"` a `int` en los formularios (`allowScalarValueCasting()`); qué reglas trae; cómo
+        pide una ruta el cuerpo entero como DTO, porque Valinor busca cada parámetro por su nombre y para el cuerpo
+        entero hace falta `#[FromBody(asRoot: true)]`; y si un parámetro de ruta que no es del tipo (`/users/abc`
+        para un `int`) da `422`, como hace Valinor, o `404` (con `{id:number}` en la ruta ya no llega). El punto de
+        extensión en Touch es `ArgumentResolver` (`v1.10.0`). El paquete tiene que convertir el `MappingError` de
+        Valinor en una `ValidationException` dentro de `resolve()`: si no, es un `500`.
+      **Necesita al autor:** crear el repositorio y el paquete.
+- [ ] Proyecto base (`composer create-project`). Mediano.
 
 ### Esperan a otros proyectos
 
@@ -1014,3 +1049,61 @@ demás responda igual que en `v1.9.0`; y `composer check` siga en verde.
 - [x] 2. Publicar `v1.9.1`.
 
 Publicada en Packagist como `v1.9.1`.
+
+### `v1.10.0`: los argumentos de las rutas, para `touch-data`
+
+**Por qué.** El 2026-12-28 el autor decidió que el DTO va en un paquete aparte, `touch-data`, con Valinor, y que
+Touch dé un punto de extensión pequeño y `@api` para que la ruta reciba el DTO como parámetro, ya validado. Hoy Touch
+(el `JsonStrategy` de league) llama siempre a la ruta con `($request, $args)`.
+
+**Objetivo:** que un servicio del contenedor decida con qué argumentos se llama a una ruta; sin él, todo igual.
+
+**Terminado cuando:** funcione con tests en la suite `core` con cada forma de ruta; sin el servicio, todo responda
+igual que en `v1.9.1`; un resolver con Valinor funcione con él (probado en el scratchpad, sin añadir Valinor a
+Touch); y `composer check` siga en verde, también la suite `core` sin los paquetes de los plugins.
+
+#### Decisiones
+
+1. **Una interfaz `@api` con un método**, `Touch\Http\ArgumentResolver`:
+   `resolve(callable $handler, ServerRequestInterface $request, array $args): ?array`. Devuelve los argumentos de
+   la ruta (una lista, o por nombre de parámetro) o `null` para llamarla como siempre, con `($request, $args)`.
+   Solo decide los argumentos: Touch sigue llamando a la ruta y convirtiendo en JSON lo que devuelve, así el punto
+   de extensión hace una sola cosa y no puede cambiar la respuesta (la `InvocationStrategy` de Slim llama ella misma
+   a la ruta; aquí no). Con `null`, un resolver que no reconoce una ruta no tiene que saber cómo la llama Touch.
+2. **Se registra en el contenedor con el nombre de la interfaz**, como `HtmlErrorRenderer`: en `definitions` o
+   desde un provider, que es lo que hará `touch-data`. Sin él no cambia nada. Hay uno solo, sin cadena: quien
+   necesite varios los junta en el suyo.
+3. **Recibe la ruta ya resuelta**, como la va a llamar Touch: la clase del contenedor con su método, el objeto
+   invocable o, de un `RequestHandlerInterface`, `[$handler, 'handle']`. Así puede leer sus parámetros con
+   reflexión, que es lo que hace Valinor (`argumentsMapper()->mapArguments()`).
+4. **La respuesta automática a `OPTIONS` no pasa por él**: no es una ruta de la aplicación, y así un resolver no
+   tiene que conocerla.
+5. **Se llama justo antes de la ruta**, después de sus middleware y los de su grupo: la autenticación o el CSRF ya
+   pasaron cuando se lee el cuerpo. Lo que lance va al manejador de errores como cualquier error de la ruta:
+   `ValidationException` da un `422`, una excepción HTTP su status (un JSON mal formado, `400`) y cualquier otra un
+   `500` que se registra. Así `touch-data` responde los errores con el mismo formato que `validate()`.
+6. **`TouchStrategy` recibe el resolver como último parámetro opcional** de su constructor, y su factory lo pide al
+   contenedor. `TouchStrategy` es `@api` y `final`: un parámetro opcional al final no rompe a nadie.
+7. **Versión `v1.10.0`**: añade API pública sin romper nada.
+   - **Decidido en la revisión:**
+     - Los argumentos van primero por posición y después por nombre (PHP no admite uno por posición tras uno por
+       nombre), y cada parámetro obligatorio de la ruta tiene que recibir uno. `[]` llama a la ruta sin argumentos:
+       no es lo mismo que `null`. Lo que la ruta no puede recibir (un nombre que no tiene, uno que falta) es un error
+       de programación: un `500` que se registra. Lo dicen el docblock y el README.
+     - La firma queda con tres parámetros, sin un objeto de contexto, porque se lee mejor. Añadir uno más rompería a
+       quien la implementa; si algún día un resolver necesita algo más de la ruta (su nombre, su grupo), puede ir
+       como atributo de la petición, sin cambiar la firma.
+
+#### Pasos
+
+- [x] 1. `ArgumentResolver`, el resolver en `TouchStrategy` y su factory, tests (closure, `[Clase::class,
+      'método']` del contenedor, `'Clase::método'`, invocable, `RequestHandlerInterface`; argumentos por posición y
+      por nombre; `null`; `422`, `400` y `500` desde el resolver; `OPTIONS` y `HEAD`; contenedor compilado), README
+      (sección nueva y tabla de clases `@api`) y `PublicApiTest`.
+- [x] 2. Comprobar en el scratchpad un resolver con Valinor 2.8 (`mapArguments()` con un `HttpRequest` hecho con
+      los `$args`, la query, `body()` y la petición) contra este Touch. Funcionó: un DTO válido da `201`, uno
+      inválido `422` con los errores por campo, un JSON mal formado `400`, `#[FromRoute] int $id` llega como `int` a
+      un controlador, una ruta de siempre recibe `($request, $args)` y el `OPTIONS` automático no pasa por él.
+- [x] 3. Publicar `v1.10.0`.
+
+Publicada en Packagist como `v1.10.0`.
