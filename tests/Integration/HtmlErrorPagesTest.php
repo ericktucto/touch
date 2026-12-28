@@ -17,6 +17,7 @@ use RuntimeException;
 use Touch\Application;
 use Touch\Core\Kernel;
 use Touch\Http\HtmlErrorRenderer;
+use Touch\Http\Request;
 use Touch\Http\ValidationException;
 use Touch\Tests\Integration\Fixtures\ArrayLogger;
 use Touch\Tests\Integration\Fixtures\ErrorPages;
@@ -71,6 +72,28 @@ class HtmlErrorPagesTest extends TestCase
         $this->assertSame('Accept', $response->getHeaderLine('Vary'));
         $problem = ['type' => 'about:blank', 'title' => 'Not Found', 'status' => 404];
         $this->assertSame($problem, $pages->calls[0]['problem']);
+    }
+
+    #[Test]
+    public function a_browser_gets_the_400_of_malformed_json_as_a_page(): void
+    {
+        $pages = new ErrorPages();
+        $app = $this->app($pages);
+        $app->route()->post('/data', fn(Request $request) => $request->body());
+
+        $response = $app->handle(new Request(
+            'POST',
+            '/data',
+            ['Accept' => self::BROWSER, 'Content-Type' => 'application/json'],
+            '{"a":',
+        ));
+
+        $this->assertSame(400, $response->getStatusCode());
+        $this->assertSame('<h1>400</h1>', (string) $response->getBody());
+        $this->assertCount(1, $pages->calls);
+        $this->assertSame(400, $pages->calls[0]['response']->getStatusCode());
+        $this->assertSame('The JSON body is malformed: Syntax error', $pages->calls[0]['problem']['detail']);
+        $this->assertSame([], $this->logger->records);
     }
 
     public static function jsonClients(): array

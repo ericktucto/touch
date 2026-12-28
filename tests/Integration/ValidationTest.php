@@ -435,6 +435,45 @@ class ValidationTest extends TestCase
     }
 
     #[Test]
+    public function malformed_json_answers_400_problem_json(): void
+    {
+        $app = $this->app(['email' => ['required']]);
+
+        $response = $app->handle($this->json('{"email":'));
+
+        $this->assertSame(400, $response->getStatusCode());
+        $this->assertSame('application/problem+json', $response->getHeaderLine('content-type'));
+        $this->assertSame(
+            '{"type":"about:blank","title":"Bad Request","status":400,'
+            . '"detail":"The JSON body is malformed: Syntax error"}',
+            (string) $response->getBody(),
+        );
+    }
+
+    #[Test]
+    public function malformed_json_only_matters_to_a_route_that_reads_the_body(): void
+    {
+        $app = $this->app([]);
+        $app->route()->post('/ignores', fn() => Response::json(['ok' => true]));
+        $request = fn(string $path) => new Request('POST', $path, ['Content-Type' => 'application/json'], '{"a":');
+
+        $this->assertSame(200, $app->handle($request('/ignores'))->getStatusCode());
+        $this->assertSame(404, $app->handle($request('/nope'))->getStatusCode());
+    }
+
+    #[Test]
+    public function a_400_for_malformed_json_is_not_logged(): void
+    {
+        $logger = new ArrayLogger();
+        $kernel = new Kernel('./tests/Integration/Fixtures/config.prod.yml');
+        $kernel->getBuilder()->addDefinitions([LoggerInterface::class => $logger]);
+        $app = $this->app(['email' => ['required']], $kernel);
+
+        $this->assertSame(400, $app->handle($this->json('{"email":'))->getStatusCode());
+        $this->assertSame([], $logger->records);
+    }
+
+    #[Test]
     public function a_422_is_not_logged_but_a_500_still_is(): void
     {
         $logger = new ArrayLogger();

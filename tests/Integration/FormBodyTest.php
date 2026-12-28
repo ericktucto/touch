@@ -129,6 +129,16 @@ class FormBodyTest extends TestCase
     }
 
     #[Test]
+    public function malformed_json_answers_400(): void
+    {
+        $response = $this->send('PUT', '/echo', ['Content-Type: application/json'], '{"a":');
+
+        $this->assertSame(400, $response['status'], $response['raw']);
+        $this->assertSame('application/problem+json', $response['contentType']);
+        $this->assertSame('The JSON body is malformed: Syntax error', $response['json']['detail']);
+    }
+
+    #[Test]
     public function json_is_read_with_any_content_type_that_is_not_a_form(): void
     {
         // Without a Content-Type, PHP's HTTP client adds the urlencoded one by itself, so the header is set here.

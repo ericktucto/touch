@@ -88,6 +88,21 @@ class FormServerTest extends TestCase
     }
 
     #[Test]
+    public function malformed_json_from_a_browser_answers_400_without_a_redirect(): void
+    {
+        $post = self::$server->request(
+            'POST',
+            '/register',
+            ['Accept: text/html', 'Content-Type: application/json'],
+            '{"email":',
+        );
+
+        $this->assertSame(400, $post->status, $post->body);
+        $this->assertSame('', $post->header('Location'));
+        $this->assertSame('The JSON body is malformed: Syntax error', $post->json()['detail']);
+    }
+
+    #[Test]
     public function the_form_and_the_flash_messages_last_the_same(): void
     {
         $cookie = $this->cookie($this->register('text/html', ['notice' => 'Check the form']));

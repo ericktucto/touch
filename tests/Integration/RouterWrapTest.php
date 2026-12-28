@@ -13,6 +13,7 @@ use Psr\Http\Server\RequestHandlerInterface;
 use RuntimeException;
 use Touch\Application;
 use Touch\Core\Kernel;
+use Touch\Http\Request;
 
 class RouterWrapTest extends TestCase
 {
@@ -64,6 +65,30 @@ class RouterWrapTest extends TestCase
 
         $this->assertSame($status, $response->getStatusCode());
         $this->assertSame('a', $response->getHeaderLine('X-Wrap'));
+    }
+
+    #[Test]
+    public function wrappers_see_the_400_of_malformed_json(): void
+    {
+        $seen = new \ArrayObject();
+        $spy = fn(string $name): MiddlewareInterface => new class ($name, $seen) implements MiddlewareInterface {
+            public function __construct(private string $name, private \ArrayObject $seen) {}
+
+            public function process(ServerRequestInterface $request, RequestHandlerInterface $next): ResponseInterface
+            {
+                $response = $next->handle($request);
+                $this->seen[$this->name] = $response->getStatusCode();
+                return $response;
+            }
+        };
+        $app = $this->app();
+        $app->route()->post('/data', fn(Request $request) => $request->body());
+        $app->route()->wrap($spy('normal'))->wrap($spy('outermost'), outermost: true);
+
+        $response = $app->handle(new Request('POST', '/data', ['Content-Type' => 'application/json'], '{"a":'));
+
+        $this->assertSame(400, $response->getStatusCode());
+        $this->assertSame(['normal' => 400, 'outermost' => 400], $seen->getArrayCopy());
     }
 
     #[Test]

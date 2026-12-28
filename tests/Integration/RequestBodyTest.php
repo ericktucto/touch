@@ -2,6 +2,8 @@
 
 namespace Touch\Tests\Integration;
 
+use JsonException;
+use League\Route\Http\Exception\BadRequestException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Touch\Core\Factories\ServerRequest as ServerRequestFactory;
@@ -95,6 +97,152 @@ class RequestBodyTest extends TestCase
         $request = new Request('POST', '/', ['Content-Type' => 'application/x-www-form-urlencoded'], '{"a":1}');
 
         $this->assertSame(['a' => 1], $request->body());
+    }
+
+    public static function jsonTypes(): array
+    {
+        return [
+            'json' => ['application/json'],
+            'with charset' => ['application/json; charset=utf-8'],
+            'with spaces' => [' application/json ; charset=utf-8'],
+            'upper case' => ['APPLICATION/JSON'],
+            'problem+json' => ['application/problem+json'],
+            'merge-patch+json' => ['application/merge-patch+json'],
+            'vendor' => ['application/vnd.api+json'],
+        ];
+    }
+
+    private static function typed(string $type, string $content): Request
+    {
+        return new Request('POST', '/', ['Content-Type' => $type], $content);
+    }
+
+    /** @param callable(): mixed $read */
+    private function assertMalformed(callable $read): BadRequestException
+    {
+        try {
+            $read();
+        } catch (BadRequestException $exception) {
+            $this->assertSame(400, $exception->getStatusCode());
+            $this->assertStringStartsWith('The JSON body is malformed: ', $exception->getMessage());
+            $this->assertInstanceOf(JsonException::class, $exception->getPrevious());
+
+            return $exception;
+        }
+        self::fail('The body was read');
+    }
+
+    #[Test]
+    #[DataProvider('jsonTypes')]
+    public function malformed_json_throws_when_the_content_type_says_json(string $type): void
+    {
+        $request = self::typed($type, '{"a":');
+
+        $this->assertMalformed(fn() => $request->body());
+        $this->assertMalformed(fn() => $request->body('a', 'd'));
+        $this->assertMalformed(fn() => $request->validate(['a' => ['required']]));
+    }
+
+    public static function undecodableJson(): array
+    {
+        return [
+            'invalid UTF-8' => ["{\"a\":\"\xff\"}", 'UTF-8'],
+            'byte order mark' => ["\xEF\xBB\xBF{}", 'Syntax error'],
+            'vertical tab is not JSON whitespace' => ["\x0B", 'Control character'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('undecodableJson')]
+    public function json_that_cannot_be_decoded_throws(string $content, string $reason): void
+    {
+        $exception = $this->assertMalformed(fn() => self::typed('application/json', $content)->body());
+
+        $this->assertStringContainsString($reason, $exception->getMessage());
+    }
+
+    #[Test]
+    public function json_nesting_is_limited_by_the_default_depth_of_php(): void
+    {
+        // With the default depth of 512, PHP accepts 511 nested arrays.
+        $nested = fn(int $levels): string => str_repeat('[', $levels) . '1' . str_repeat(']', $levels);
+        $data = self::typed('application/json', $nested(511))->body();
+
+        for ($level = 1; $level < 511; $level++) {
+            $data = $data[0];
+        }
+        $this->assertSame([1], $data);
+
+        $exception = $this->assertMalformed(fn() => self::typed('application/json', $nested(512))->body());
+        $this->assertStringContainsString('depth', $exception->getMessage());
+    }
+
+    #[Test]
+    public function two_content_type_headers_are_not_a_json_type(): void
+    {
+        $request = self::typed('application/json', '{"a":')->withAddedHeader('Content-Type', 'text/plain');
+
+        $this->assertSame(['application/json', 'text/plain'], $request->getHeader('Content-Type'));
+        $this->assertSame([], $request->body());
+    }
+
+    #[Test]
+    public function the_message_holds_nothing_of_the_body(): void
+    {
+        $exception = $this->assertMalformed(fn() => self::typed('application/json', '{"secret":')->body());
+
+        $this->assertStringNotContainsString('secret', $exception->getMessage());
+    }
+
+    public static function emptyJson(): array
+    {
+        return [
+            'empty' => [''],
+            'whitespace' => [" \n\t\r"],
+            'scalar number' => ['5'],
+            'scalar string' => ['"x"'],
+            'boolean' => ['true'],
+            'json null' => ['null'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('emptyJson')]
+    public function blank_or_scalar_json_gives_empty_data(string $content): void
+    {
+        $request = self::typed('application/json', $content);
+
+        $this->assertSame([], $request->body());
+        $this->assertSame('d', $request->body('a', 'd'));
+    }
+
+    public static function otherTypes(): array
+    {
+        return [
+            'jsonp' => ['application/jsonp'],
+            'json-seq' => ['application/json-seq'],
+            'x-json' => ['application/x-json'],
+            'text/json' => ['text/json'],
+            'text/plain' => ['text/plain'],
+            'suffix outside application' => ['text/vnd.a+json'],
+            'suffix alone' => ['application/+json'],
+            'json in a parameter' => ['text/plain; type=application/json'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('otherTypes')]
+    public function malformed_json_gives_empty_data_with_another_content_type(string $type): void
+    {
+        $this->assertSame([], self::typed($type, '{"a":')->body());
+    }
+
+    #[Test]
+    public function parsed_body_wins_over_malformed_json(): void
+    {
+        $request = self::typed('application/json', '{"a":')->withParsedBody(['a' => '1']);
+
+        $this->assertSame(['a' => '1'], $request->body());
     }
 
     #[Test]

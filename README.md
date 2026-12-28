@@ -248,7 +248,8 @@ $app->route()->get('/users/{id}', fn() => throw new BadRequestException('Invalid
 The status line always carries the standard phrase (`400 Bad Request`), never the exception message. The `404` and
 `405` the router generates go through the same handler. Invalid input answers `422` with an `errors` member, see
 [Validation](#validation). A request that cannot be read, such as one with a control character in a header, answers
-`400` and no route runs.
+`400` and no route runs. A malformed JSON body answers `400` too, when the route reads it (see
+[Request class](#request-class)).
 
 ### HTML error pages
 A web application can show its errors as pages. The Twig plugin brings them ready with
@@ -1147,8 +1148,11 @@ $app->route()->put("/users/{id:number}", function (Request $request, array $args
 
 `body()` gives the same array for a JSON body and for an HTML form (`application/x-www-form-urlencoded` or
 `multipart/form-data`), in `POST`, `PUT`, `PATCH` and any other method (PHP only parses forms by itself in `POST`;
-Touch uses `request_parse_body()` for the rest). A body that is neither JSON nor a form, and a malformed form,
-give `[]`. Files of a `multipart/form-data` body come from PSR-7's `getUploadedFiles()`:
+Touch uses `request_parse_body()` for the rest). A body whose `Content-Type` says JSON (`application/json`, or a
+`+json` type such as `application/merge-patch+json`) and that is not valid JSON answers `400` when the route reads it:
+`body()` and `validate()` throw `BadRequestException`, with the reason in `detail`. An empty body, or one with only
+whitespace, gives `[]`. Without a JSON `Content-Type` nothing is an error: a body that is neither JSON nor a form, and
+a malformed form, give `[]`. Files of a `multipart/form-data` body come from PSR-7's `getUploadedFiles()`:
 
 ```php
 <?php
@@ -1184,7 +1188,8 @@ return $handler->handle($request->withAttribute("user", $user)); // the handler 
 #### Validation
 `$request->validate()` checks the body with [Valitron][valitron-doc] rules, in the format of its `mapFieldRules()`: a
 list of rules for each field, where a rule is a name or an array `[name, argument, ...]`. It returns the validated
-data, or answers `422` when something is not valid:
+data, or answers `422` when something is not valid. A body that is [malformed JSON](#request-class) is not a `422`: it
+answers `400` before any rule runs.
 
 ```php
 <?php

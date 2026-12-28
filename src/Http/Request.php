@@ -3,6 +3,8 @@
 namespace Touch\Http;
 
 use GuzzleHttp\Psr7\ServerRequest;
+use JsonException;
+use League\Route\Http\Exception\BadRequestException;
 use Psr\Http\Message\MessageInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\StreamInterface;
@@ -41,9 +43,12 @@ final class Request extends ServerRequest implements ServerRequestInterface
 
     /**
      * Data sent by the client: the parsed body of a form (urlencoded or multipart, also in PUT and PATCH) or, when
-     * there is none, the JSON body decoded to an array. Anything else gives an empty array.
+     * there is none, the JSON body decoded to an array. Anything else gives an empty array, except a body that is not
+     * valid JSON when the Content-Type says it is (`application/json` or `application/*+json`): that is an error. An
+     * empty one is not.
      *
      * @return ($input is null ? array<array-key, mixed> : mixed)
+     * @throws BadRequestException With a 400 when the Content-Type says JSON and the body cannot be decoded
      */
     public function body(?string $input = null, mixed $default = null): mixed
     {
@@ -64,6 +69,7 @@ final class Request extends ServerRequest implements ServerRequestInterface
      * @param array<string, mixed> $rules
      * @param array<array-key, mixed>|null $data
      * @return array<array-key, mixed>
+     * @throws BadRequestException With a 400 when the body is read and it is malformed JSON, as in body()
      * @throws ValidationException With a 422 and the errors of every field when something is not valid
      */
     public function validate(array $rules, ?array $data = null): array
@@ -188,9 +194,29 @@ final class Request extends ServerRequest implements ServerRequestInterface
             return $parsed;
         }
 
-        $json = json_decode((string) $this->getBody(), true);
+        $raw = (string) $this->getBody();
+
+        if (!$this->saysJson()) {
+            $json = json_decode($raw, true);
+        } elseif (trim($raw, " \t\n\r") === '') {
+            return [];
+        } else {
+            try {
+                $json = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+            } catch (JsonException $exception) {
+                throw new BadRequestException('The JSON body is malformed: ' . $exception->getMessage(), $exception);
+            }
+        }
 
         return is_array($json) ? $json : [];
+    }
+
+    /** Whether the media type of the Content-Type is `application/json` or has the `+json` suffix (RFC 6839). */
+    private function saysJson(): bool
+    {
+        $type = trim(explode(';', $this->getHeaderLine('Content-Type'), 2)[0]);
+
+        return preg_match('~^application/([^/]+\+)?json$~i', $type) === 1;
     }
 
     /**
