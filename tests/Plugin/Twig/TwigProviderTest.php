@@ -9,6 +9,7 @@ use Touch\Core\Contracts\AbstractServiceProvider;
 use Touch\Core\Kernel;
 use Touch\Plugin\Twig\EngineTemplate;
 use Touch\Plugin\Twig\TwigProvider;
+use Twig\Cache\NullCache;
 use Twig\Environment;
 use Twig\Extension\AbstractExtension;
 use Twig\Extension\ExtensionInterface;
@@ -29,6 +30,29 @@ class TwigProviderTest extends TestCase
     private function fixture(string $name): string
     {
         return __DIR__ . "/../Fixtures/{$name}";
+    }
+
+    #[Test]
+    public function the_cache_folder_can_be_emptied(): void
+    {
+        $provider = new TwigProvider(['cache' => '/app/var/cache/twig']);
+
+        $this->assertSame(['/app/var/cache/twig'], $provider->cacheDirectories());
+    }
+
+    #[Test]
+    public function a_relative_cache_folder_is_given_as_it_is(): void
+    {
+        $this->assertSame(['var/cache/twig'], (new TwigProvider(['cache' => 'var/cache/twig']))->cacheDirectories());
+    }
+
+    #[Test]
+    public function without_a_cache_folder_there_is_nothing_to_empty(): void
+    {
+        $this->assertSame([], (new TwigProvider())->cacheDirectories());
+        $this->assertSame([], (new TwigProvider(['cache' => false]))->cacheDirectories());
+        $this->assertSame([], (new TwigProvider(['cache' => '']))->cacheDirectories());
+        $this->assertSame([], (new TwigProvider(['cache' => new NullCache()]))->cacheDirectories());
     }
 
     #[Test]

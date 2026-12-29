@@ -55,7 +55,7 @@ final class Application
 
     public function getContainer(): Container
     {
-        return $this->kernel()->getContainer();
+        return $this->getKernel()->getContainer();
     }
 
     public function route(): Router
@@ -70,7 +70,7 @@ final class Application
 
     public function terminate(ServerRequestInterface $request, ResponseInterface $response): void
     {
-        foreach ($this->kernel()->getProviders() as $provider) {
+        foreach ($this->getKernel()->getProviders() as $provider) {
             if ($provider instanceof TerminableProvider) {
                 $provider->terminate($request, $response);
             }
@@ -85,9 +85,12 @@ final class Application
     }
 
     /**
+     * The kernel the application was created with, for tools to read its providers (getProviders()) and the settings
+     * of its builder. It is already built: addProvider() and changing the builder throw a LogicException.
+     *
      * @throws \LogicException if the application was made with `new` and has no kernel
      */
-    private function kernel(): Kernel
+    public function getKernel(): Kernel
     {
         return $this->kernel ?? throw new \LogicException('Create the application with Application::create()');
     }

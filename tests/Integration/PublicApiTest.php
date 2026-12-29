@@ -24,6 +24,7 @@ class PublicApiTest extends TestCase
     private const array API = [
         'Touch\Application',
         'Touch\Core\Contracts\AbstractServiceProvider',
+        'Touch\Core\Contracts\CachingProvider',
         'Touch\Core\Contracts\ServiceProvider',
         'Touch\Core\Contracts\TerminableProvider',
         'Touch\Core\Kernel',

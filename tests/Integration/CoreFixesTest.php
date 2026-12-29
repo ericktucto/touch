@@ -220,6 +220,7 @@ class CoreFixesTest extends TestCase
         $app = new Application(new Router(), $request);
         $calls = [
             'getContainer' => fn() => $app->getContainer(),
+            'getKernel' => fn() => $app->getKernel(),
             'config' => fn() => $app->config('env'),
             'terminate' => fn() => $app->terminate($request, new PsrResponse()),
         ];

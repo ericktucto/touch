@@ -7,7 +7,7 @@ templates and error pages, sessions, a database ORM and debugging tools are opti
   - [Install with Composer](#install-with-composer)
   - [Steps to create basic application](#steps-to-create-basic-application)
     - [1. Create config.yml](#1-create-configyml)
-    - [2. Create index.php file](#2-create-indexphp-file)
+    - [2. Create the application](#2-create-the-application)
     - [3. Optional config keys](#3-optional-config-keys)
     - [Environment variables](#environment-variables)
     - [Trusted proxies](#trusted-proxies)
@@ -50,21 +50,36 @@ throws `Touch\Exceptions\InvalidConfigException`, and a config file that does no
 `Touch\Exceptions\ConfigNotFoundException`. Error details and the optional Whoops and Clockwork plugins depend on the
 `debug` key instead, see [Errors](#errors) and [Plugins](#plugins).
 
-### 2. Create index.php file
+### 2. Create the application
+
+Create it in `bootstrap/app.php`, which returns it:
 
 ```php
 <?php
-require __DIR__ . '/../vendor/autoload.php';
+// bootstrap/app.php
+require_once dirname(__DIR__) . '/vendor/autoload.php';
 
 use Touch\Application;
 use Touch\Core\Kernel;
 use Touch\Http\Response;
 
-$app = Application::create(new Kernel(dirname(__DIR__)));
+$kernel = new Kernel(dirname(__DIR__));
+// $kernel->addProvider(...); see "Plugins"
+$app = Application::create($kernel);
 
 $app->route()->get("/", fn() => Response::json(["message" => "Hello world!!!"]));
-$app->run();
+
+return $app;
 ```
+
+The front controller, `public/index.php`, only runs it:
+
+```php
+<?php
+(require dirname(__DIR__) . '/bootstrap/app.php')->run();
+```
+
+Kept apart, other tools (a console, tests) can load the same application without serving a request.
 
 The `Kernel` argument is the directory that contains `config.yml` (or the path of the config file itself).
 
@@ -379,6 +394,41 @@ A provider that implements `Touch\Core\Contracts\TerminableProvider` also gets `
 called after the response has been emitted. Touch does not close the connection first, so slow work there still
 delays the end of the request.
 
+A provider that implements `Touch\Core\Contracts\CachingProvider` says with `cacheDirectories()` which folders hold
+files that can be deleted at any time, because they are made again when needed. `TwigProvider` does, with its `cache`
+folder. A deploy script can empty them:
+
+```php
+<?php // clear-cache.php, in the project root
+$app = require __DIR__ . '/bootstrap/app.php';
+
+foreach ($app->getKernel()->getProviders() as $provider) {
+    if (!$provider instanceof \Touch\Core\Contracts\CachingProvider) {
+        continue;
+    }
+    foreach ($provider->cacheDirectories() as $folder) {
+        $path = realpath($folder);
+        // never a relative or missing folder, the whole disk or the whole project
+        if (!str_starts_with($folder, '/') || !$path || !is_dir($path) || $path === '/' || $path === __DIR__) {
+            echo "Skipped {$folder}\n";
+            continue;
+        }
+        // the children come before their folder, and a link to a folder is not followed
+        $files = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($path, FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::CHILD_FIRST,
+        );
+        foreach ($files as $file) {
+            $file->isDir() && !$file->isLink() ? rmdir($file->getPathname()) : unlink($file->getPathname());
+        }
+        echo "Emptied {$folder}\n";
+    }
+}
+```
+
+Everything in those folders is deleted: keep [sessions](#sessions-in-a-cache) and [rate limits](#rate-limiting) out
+of them, or everyone is logged out and the limits start again.
+
 ## Compiled container
 PHP-DI can compile the container into a PHP file, so that a request does not analyse the definitions again. Turn it on
 through the builder before `Application::create()`, and only in production: while you develop, the file would keep
@@ -386,12 +436,13 @@ serving old definitions.
 
 ```php
 $kernel = new Kernel(dirname(__DIR__));
-$kernel->getBuilder()->enableCompilation(dirname(__DIR__) . '/var/cache');
+$kernel->getBuilder()->enableCompilation(dirname(__DIR__) . '/var/cache/container');
 $app = Application::create($kernel);
 ```
 
   - PHP-DI writes `CompiledContainer.php` on the first request and never regenerates it, so delete the directory on
-    every deploy.
+    every deploy. Keep sessions and rate limits out of the folders you empty on deploy, or everyone is logged out
+    and the limits start again.
   - The file keeps the definitions: the project path and the options you give to the providers (`TwigProvider`,
     `ClockworkProvider`, `SessionProvider`), among others. `config.yml` is still read on every request, so changing it does not need
     a new file.
@@ -491,8 +542,11 @@ The `Twig\Environment` instance is in the container as `Twig\Environment::class`
 inject it. `TwigProvider` accepts the `Twig\Environment` options:
 
 ```php
-$kernel->addProvider(new TwigProvider(['cache' => dirname(__DIR__) . '/var/twig']));
+$kernel->addProvider(new TwigProvider(['cache' => dirname(__DIR__) . '/var/cache/twig']));
 ```
+
+Give `cache` as an absolute path: a relative one is read against the current directory, which is not the same for the
+web server and for a command.
 
 If `twig/twig` is not installed, the provider throws `MissingPackageException` when the application is created. Touch
 needs Twig 3.32.1 or later, because the versions before it have known security issues: if Composer does not let you
@@ -839,7 +893,7 @@ use function DI\create;
 
 return [
     // or a RedisAdapter, a PdoAdapter...
-    'sessions.pool' => create(FilesystemAdapter::class)->constructor('sessions', 0, __DIR__ . '/var/cache'),
+    'sessions.pool' => create(FilesystemAdapter::class)->constructor('sessions', 0, __DIR__ . '/var/sessions'),
 ];
 ```
 
@@ -1082,6 +1136,9 @@ GET  /login  → 405  Allow: POST, OPTIONS     problem+json body
 POST /       → 405  Allow: GET, HEAD, OPTIONS
 OPTIONS /    → 200  Allow: GET, HEAD, OPTIONS
 ```
+
+`$app->route()->getRoutes()` lists the routes, and `$app->route()->handlerOf($route)` gives the handler of one as it
+was defined, without creating its controller.
 
 See the [league/route documentation][routing-doc] for everything the router can do. Touch adds a few helpers:
 
@@ -1592,7 +1649,7 @@ use Symfony\Component\Cache\Adapter\FilesystemAdapter;
 use Touch\Http\CacheRateLimitStorage;
 use Touch\Http\RateLimit;
 
-$storage = new CacheRateLimitStorage(new FilesystemAdapter('rate', directory: dirname(__DIR__) . '/var/cache'));
+$storage = new CacheRateLimitStorage(new FilesystemAdapter('rate', directory: dirname(__DIR__) . '/var/rate-limit'));
 
 // On a route: 5 attempts per minute
 $app->route()->post('/login', [AuthController::class, 'login'])
@@ -1649,8 +1706,8 @@ not break the public API, and only a major one can.
 - What is marked `@internal`, a whole class or a member of an `@api` class, can change or disappear in any version.
   Static analysers such as Psalm and PHPStan can report it when your code uses it.
 - Public classes are `final` unless they are an extension point: compose them or wrap them instead of extending them.
-  The extension points are service providers (`ServiceProvider`, `TerminableProvider` and the base class
-  `AbstractServiceProvider`), `Route` and PSR-15 middleware. The exceptions can be extended too.
+  The extension points are service providers (`ServiceProvider`, `TerminableProvider`, `CachingProvider` and the base
+  class `AbstractServiceProvider`), `Route` and PSR-15 middleware. The exceptions can be extended too.
 - Besides the `@api` classes, the public API includes the types of the packages Touch is built on: PHP-DI's
   `Container` and `ContainerBuilder`, Guzzle's PSR-7 messages, and league/route's router, routes and groups (`Router`
   extends league/route's router, so all its methods are available). Touch moves to a new major version of those
@@ -1662,7 +1719,7 @@ The `@api` classes, by namespace:
 |---|---|
 | `Touch` | `Application` |
 | `Touch\Core` | `Kernel` |
-| `Touch\Core\Contracts` | `ServiceProvider`, `TerminableProvider`, `AbstractServiceProvider` |
+| `Touch\Core\Contracts` | `ServiceProvider`, `TerminableProvider`, `CachingProvider`, `AbstractServiceProvider` |
 | `Touch\Http` | `Request`, `Response`, `Route`, `Router`, `CorsMiddleware`, `TouchStrategy`, `InputValidator`, `ValidationException`, `HtmlErrorRenderer`, `ArgumentResolver`, `RateLimit`, `RateLimitStorage`, `CacheRateLimitStorage`, `RateLimitResult` |
 | `Touch\Exceptions` | `InvalidConfigException`, `ConfigNotFoundException`, `MissingPackageException` |
 | `Touch\Plugin\Twig` | `TwigProvider`, `EngineTemplate` |

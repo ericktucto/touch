@@ -179,4 +179,12 @@ class CoreBehaviorTest extends TestCase
             $this->assertSame('d', $request->body('a', 'd'), $json);
         }
     }
+
+    #[Test]
+    public function the_application_gives_the_kernel_it_was_created_with(): void
+    {
+        $kernel = new Kernel('./tests/Integration/Fixtures/config.yml');
+
+        $this->assertSame($kernel, Application::create($kernel)->getKernel());
+    }
 }

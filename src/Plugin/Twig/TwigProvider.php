@@ -4,6 +4,7 @@ namespace Touch\Plugin\Twig;
 
 use DI\ContainerBuilder;
 use Touch\Core\Contracts\AbstractServiceProvider;
+use Touch\Core\Contracts\CachingProvider;
 use Touch\Http\HtmlErrorRenderer;
 use Twig\Environment;
 
@@ -19,7 +20,7 @@ use function DI\get;
  *
  * @api
  */
-final class TwigProvider extends AbstractServiceProvider
+final class TwigProvider extends AbstractServiceProvider implements CachingProvider
 {
     /**
      * Container entry with the Twig extensions that the plugins of Touch give to the environment, added to it with
@@ -30,7 +31,8 @@ final class TwigProvider extends AbstractServiceProvider
     public const string EXTENSIONS = 'touch.twig.extensions';
 
     /**
-     * @param array<string, mixed> $options Options for Twig\Environment (cache, debug, strict_variables...).
+     * @param array<string, mixed> $options Options for Twig\Environment (cache, debug, strict_variables...). Give a
+     * `cache` folder as an absolute path (see CachingProvider).
      * @param bool $errorPages Draw the errors with `errors/<status>.twig`, `errors/error.twig` or, without them, a
      * template of Touch.
      */
@@ -51,5 +53,16 @@ final class TwigProvider extends AbstractServiceProvider
         if ($this->errorPages) {
             $builder->addDefinitions([HtmlErrorRenderer::class => autowire(ErrorPages::class)]);
         }
+    }
+
+    /**
+     * Only a folder given as text: with `false` there is no cache, and a CacheInterface object does not say where
+     * it keeps its files.
+     */
+    #[\Override]
+    public function cacheDirectories(): array
+    {
+        $cache = $this->options['cache'] ?? false;
+        return is_string($cache) && $cache !== '' ? [$cache] : [];
     }
 }

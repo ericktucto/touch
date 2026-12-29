@@ -16,6 +16,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface;
+use ReflectionProperty;
 use Throwable;
 
 /**
@@ -46,6 +47,21 @@ final class Router extends LeagueRouter
             $this->wrappers[] = $middleware;
         }
         return $this;
+    }
+
+    /**
+     * The handler of a route as it was defined, without creating its controller, for tools that list the routes. A
+     * RequestHandlerInterface instance comes as league/route keeps it: `[$handler, 'handle']`.
+     *
+     * @return callable|array<array-key, mixed>|string
+     */
+    public function handlerOf(LeagueRoute $route): callable|array|string
+    {
+        // league/route keeps it protected, and getCallable() creates the controller through the container. Touch pins
+        // the major version of league/route, so the property stays.
+        /** @var callable|array<array-key, mixed>|string $handler */
+        $handler = (new ReflectionProperty(LeagueRoute::class, 'handler'))->getValue($route);
+        return $handler;
     }
 
     /**
