@@ -77,8 +77,22 @@ una: crear el repositorio en GitHub y el paquete en Packagist con su cuenta.
       de los dos o en un tercer paquete; y la forma de su API, que queda fija hasta su 2.0.
 - [x] `touch-console`: la consola. Grande. Decidido por el autor el 2026-12-29 y publicada en Packagist como
       `v0.1.0` el mismo día; el plan está en "Hecho", y lo que sigue, en el `TODO.md` de ese repositorio.
-- [ ] `touch-migrations`: migraciones para Eloquent. Grande. Necesita correr comandos, así que depende de lo que se
-      decida con la consola. **Necesita al autor**, con la consola.
+- [ ] `touch-eloquent`: el plugin de Eloquent fuera de Touch, con migraciones y sus comandos. Grande. El
+      2026-12-29 el autor decidió llamarlo así (antes `touch-migrations`) y que el plugin `Touch\Plugin\Eloquent`
+      salga de Touch para ofrecerse junto con las migraciones. Por ahora se queda como está: la separación se hace en
+      la siguiente versión. Lo que se evaluó ese día:
+      - se puede: son dos clases y 16 tests. Clockwork no cambia, porque reconoce Eloquent por la entrada
+        `Illuminate\Database\Capsule\Manager` del contenedor y no por la clase del provider;
+      - `EloquentProvider` es `@api`, así que no puede salir de Touch antes de la 2.0. El camino propuesto:
+        `touch-console` `v0.2.0` con un punto de extensión para comandos; `touch-eloquent` `v0.1.0` con
+        `Touch\Eloquent\EloquentProvider`, la misma clave `databases` y las mismas entradas del contenedor; Touch
+        `v1.13.0` con el provider viejo `@deprecated`; y la 2.0 lo quita;
+      - las migraciones usan el `Migrator` de `illuminate/database`, que necesita `illuminate/filesystem` pero no
+        `illuminate/console`.
+      **Necesita al autor** al planificarlo: si el provider viejo queda `@deprecated` hasta la 2.0 o sale ya con una
+      2.0; si los comandos se agregan con una interfaz de `touch-console` o con una clave de `config.yml`; si
+      `touch-eloquent` exige `touch-console`; si las migraciones usan `Schema::create` como en Laravel; qué comandos
+      trae la `v0.1.0`; y dónde van las migraciones.
 - [x] `touch-data`: el body validado a objetos con tipos (DTO). Grande. Decidido por el autor el
       2026-12-28:
       - va en un paquete aparte, y Touch da un punto de extensión pequeño y `@api` para que la ruta reciba el DTO como
