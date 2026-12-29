@@ -31,10 +31,103 @@ CSRF de Twig sin token), la Fase 5 como `v1.4.0` (volver al formulario con los e
 Clockwork y `Router::wrap(outermost: true)`), `v1.5.1` (contraseñas ocultas en lo que guarda Clockwork), `v1.6.0`
 (Whoops dentro del router), `v1.7.0` (sesiones en una caché PSR-6), `v1.8.0` (variables de entorno en la
 configuración y CORS), `v1.9.0` (respuestas, proxies de confianza, URLs de rutas y Monolog), `v1.9.1` (un
-JSON mal formado responde `400`), `v1.10.0` (`ArgumentResolver`, los argumentos de las rutas) y `v1.11.0` (límite
-de peticiones).
+JSON mal formado responde `400`), `v1.10.0` (`ArgumentResolver`, los argumentos de las rutas), `v1.11.0` (límite
+de peticiones) y `v1.12.0` (`CachingProvider`, `getKernel()` y `handlerOf()`, para `touch-console`).
 Desde `v1.1.0` Touch sigue SemVer (sección "Public API and versioning" del README): un cambio que rompa la API
 pública espera a una 2.0. Lo pendiente está en "Más adelante".
+
+### `touch-console` `v0.1.0`, con Touch `v1.12.0`
+
+**Por qué.** Hoy, para ver las rutas, compilar el contenedor o vaciar las cachés al desplegar hay que escribir código
+o borrar carpetas a mano. El 2026-12-29 el autor decidió que la consola va en un repositorio aparte,
+`ericktucto/touch-console`, y eligió sus comandos.
+
+**Objetivo:** que `vendor/bin/touch-console` liste las rutas, compile el contenedor, vacíe las cachés, diagnostique
+la configuración y sirva la aplicación en desarrollo, sin configurar nada más que `bootstrap/app.php`.
+
+**Terminado cuando:** los nueve comandos funcionen con tests en un proyecto de prueba; Touch `v1.12.0` y
+`touch-data` `v0.2.0` den lo que la consola necesita sin romper nada; y los tres paquetes estén publicados.
+
+#### Decisiones
+
+1. **Repositorio aparte**, decidido por el autor: `ericktucto/touch-console`. Usa Touch como cualquier aplicación,
+   solo con su API pública (`@api`); lo que falte se añade a Touch en una versión menor (paso 1).
+2. **Los comandos de `v0.1.0`**, elegidos por el autor:
+
+   | Comando | Qué hace |
+   |---|---|
+   | `route:list` | Las rutas: método, ruta, nombre, handler (`UserController::show`, o `Closure` con su archivo y línea) y middleware (los de la ruta y su grupo). Filtra por método, ruta o nombre, y con `--json` da JSON |
+   | `route:url <nombre> id=5` | La URL de una ruta con nombre, con `generateUrl()` |
+   | `serve` | El servidor de PHP (`php -S`) en `127.0.0.1:8000` sobre `public/`, con `--host` y `--port`. Los archivos que existen en `public/` se sirven como son. Solo para desarrollo, y lo dice |
+   | `container:compile` | Compila el contenedor al desplegar, no en la primera petición |
+   | `cache:clear` | Vacía el contenedor compilado y las cachés que declaran los providers (decisión 5) |
+   | `container:list [filtro]` | Las entradas del contenedor |
+   | `about` | Versiones de PHP, de Touch y de los paquetes `touch-*`, providers, extensiones (`mbstring`, `apcu`, `redis`), si el contenedor está compilado y los proxies de confianza |
+   | `config:show [clave]` | `config.yml` con las variables de entorno ya puestas, en YAML, con las contraseñas, tokens, secretos y claves ocultos |
+   | `config:check` | Arranca la aplicación y dice si algo falla (YAML, una variable de entorno, un provider, una definición), con código de salida `1` |
+
+   Los demás (`down`/`up`, generadores `make:*`, `shell`, `clockwork:clean`) esperan a hablarlo con el autor. Los
+   que traerán otros paquetes (`touch-migrations`, `touch-auth`) esperan a esos paquetes, y con ellos el punto de
+   extensión para registrar comandos.
+3. **`bootstrap/app.php` y `vendor/bin/touch-console`**, decidido por el autor: el proyecto crea la aplicación y sus
+   rutas en `bootstrap/app.php`, que devuelve el `Application`; `public/index.php` queda en
+   `(require dirname(__DIR__) . '/bootstrap/app.php')->run();`. El paquete trae el ejecutable, que encuentra la raíz
+   del proyecto por el autoload de Composer y carga ese archivo; si no existe o no devuelve un `Application`, lo
+   dice y explica cómo crearlo. Nada que copiar.
+4. **Con `symfony/console`**, decidido por el autor: es el estándar, cada comando es una clase corta, y trae ayuda,
+   tablas y autocompletado. `touch-migrations` lo podrá reutilizar.
+5. **Cada provider dice qué caché tiene**, decidido por el autor: Touch añade una interfaz `@api` pequeña,
+   `CachingProvider`, con un método que devuelve las carpetas que se pueden vaciar cuando sea, porque se vuelven a
+   llenar solas. La implementan `TwigProvider` (cuando su opción `cache` es una carpeta) y el `DataProvider` de
+   `touch-data`. `cache:clear` vacía lo que digan, más el contenedor compilado, que encuentra solo. No toca
+   sesiones ni límites de peticiones. Vacía el contenido y deja la carpeta; se niega a vaciar la raíz del proyecto o
+   una carpeta fuera de él.
+6. **Nombres en singular**, como los demás comandos: `route:list`, no `routes:list`.
+7. **`container:compile`**: borra el archivo compilado y arranca la aplicación en otro proceso de PHP, que lo vuelve
+   a escribir (en el mismo proceso, la clase vieja ya está cargada). Si `bootstrap/app.php` no activa la
+   compilación, lo dice y no hace nada.
+8. **`container:list` no dice de qué provider viene cada entrada**: PHP-DI no lo guarda.
+9. **Las cachés del README de Touch** (arreglo de la documentación): el README pone el contenedor compilado en
+   `var/cache` y dice que se borre en cada despliegue, pero también pone ahí las sesiones y el límite de peticiones,
+   así que borrarla cerraría las sesiones de todos. El contenedor pasa a `var/cache/container`, y las sesiones y los
+   límites a `var/sessions` y `var/rate-limit`, fuera de lo que se vacía.
+10. **Versiones**: Touch `v1.12.0` (añade API pública), `touch-data` `v0.2.0` (antes de la 1.0, una función nueva es
+    una versión menor) y `touch-console` `v0.1.0`. Se publican en ese orden, cada una con la confirmación del autor.
+    - **Decidido al implementar y en la revisión (Touch `v1.12.0`):**
+      - **Las carpetas de `cacheDirectories()` son absolutas**: una relativa se lee contra la carpeta actual, que no
+        es la misma en el servidor web que en un comando. `TwigProvider` devuelve su opción `cache` tal como se dio,
+        y el README la pide absoluta; `touch-console` se negará a vaciar una relativa.
+      - **Una necesidad nueva de las cachés va en otra interfaz**: añadir un método a `CachingProvider` rompería a los
+        providers que la implementan.
+      - **`getKernel()` es para leer**: tras `create()` el kernel ya está construido, y `addProvider()` o cambiar el
+        builder lanzan una `LogicException`.
+      - **`handlerOf()` lee la propiedad `protected` de league/route con `ReflectionProperty`**: `getCallable()`
+        crearía el controlador. Touch fija la versión mayor de league/route, así que la propiedad no cambia.
+      - **El ejemplo del README que vacía las cachés es PHP, no un bucle de shell**: el de shell perdía las rutas con
+        espacios al final y vaciaba otra carpeta con una ruta relativa. Se salta las relativas, las que no existen,
+        `/` y la raíz del proyecto, y no sigue los enlaces simbólicos.
+
+#### Pasos
+
+- [x] 1. Touch `v1.12.0`, con tests y README:
+      - `CachingProvider` (decisión 5), implementada por `TwigProvider`;
+      - `Application::getKernel()`, para que la consola lea los providers (`about` y `cache:clear`);
+      - una forma `@api` de leer el handler de una ruta sin crearlo (league/route lo guarda `protected`), para
+        `route:list`;
+      - el README con `bootstrap/app.php` como forma recomendada de armar el proyecto, y las carpetas de la
+        decisión 9.
+- [x] 2. Publicar Touch `v1.12.0`.
+- [ ] 3. `touch-data` `v0.2.0`: el `DataProvider` implementa `CachingProvider`; pide `ericktucto/touch` `^1.12`.
+      Publicarla.
+- [ ] 4. El repositorio `touch-console`, armado como `touch-data`: `composer.json` (con `bin`, `symfony/console`
+      `^7.4 || ^8.1` y `ericktucto/touch` `^1.12`), las mismas herramientas y la misma CI, el script de release,
+      la licencia MIT, `CLAUDE.md` y su `TODO.md`, con estas decisiones.
+- [ ] 5. El ejecutable y la carga de `bootstrap/app.php` (decisión 3), con un proyecto de prueba en los tests.
+- [ ] 6. `route:list` y `route:url`.
+- [ ] 7. `container:compile`, `cache:clear` y `container:list`.
+- [ ] 8. `about`, `config:show` y `config:check`.
+- [ ] 9. `serve`.
+- [ ] 10. README, revisión y publicar `touch-console` `v0.1.0`.
 
 ## Más adelante
 
@@ -57,9 +150,6 @@ decisiones de diseño) o grande (un plugin o un sistema entero). Cada una dice s
 (decisiones habituales que se toman con el plan y quedan anotadas en él) o si **necesita al autor** (una decisión
 que cambia lo que hace Touch, o algo que solo puede hacer él).
 
-- [ ] Consola (`routes:list`, borrar el contenedor compilado, `serve`). Grande. **Necesita al autor:** si va en
-      Touch o en un proyecto aparte (el 2026-12-28 aún no lo tenía claro), qué comandos trae, el nombre del
-      ejecutable y si usa `symfony/console`.
 - [ ] Más adelante aún: OpenAPI desde las rutas y `validate()`, modo worker (FrankenPHP, RoadRunner), eventos
       (PSR-14), caché como servicio y caché HTTP (`ETag`), correo y colas, traducción de los mensajes de validación,
       ruta de salud y modo mantenimiento, y rutas con atributos.
@@ -78,6 +168,7 @@ una: crear el repositorio en GitHub y el paquete en Packagist con su cuenta.
       servidor y comprueba la respuesta. Mediano. Uno por cada framework de tests, así ninguno obliga a instalar el
       otro. **Necesita al autor:** dónde va lo que comparten (enviar la petición y leer la respuesta): en Touch, en uno
       de los dos o en un tercer paquete; y la forma de su API, que queda fija hasta su 2.0.
+- [ ] `touch-console`: la consola. Grande. Decidido por el autor el 2026-12-29; el plan está en "Ahora".
 - [ ] `touch-migrations`: migraciones para Eloquent. Grande. Necesita correr comandos, así que depende de lo que se
       decida con la consola. **Necesita al autor**, con la consola.
 - [x] `touch-data`: el body validado a objetos con tipos (DTO). Grande. Decidido por el autor el
