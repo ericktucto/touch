@@ -71,10 +71,21 @@ una: crear el repositorio en GitHub y el paquete en Packagist con su cuenta.
 
 - [ ] `touch-auth`: autenticación por token (Bearer, API keys o JWT). Grande. **Necesita al autor:** tokens opacos
       guardados en la base de datos o JWT (y con qué librería), de dónde sale el usuario, y si hay permisos por token.
-- [ ] `touch-pest-testing` y `touch-phpunit-testing`: cliente de tests, que envía una petición a la aplicación sin
+- [x] `touch-pest-testing` y `touch-phpunit-testing`: cliente de tests, que envía una petición a la aplicación sin
       servidor y comprueba la respuesta. Mediano. Uno por cada framework de tests, así ninguno obliga a instalar el
-      otro. **Necesita al autor:** dónde va lo que comparten (enviar la petición y leer la respuesta): en Touch, en uno
-      de los dos o en un tercer paquete; y la forma de su API, que queda fija hasta su 2.0.
+      otro. El 2026-12-30 el autor decidió:
+      - lo que comparten va en `touch-phpunit-testing`, y `touch-pest-testing` lo requiere. Pest corre sobre PHPUnit
+        (Pest 5 pide `phpunit/phpunit ^13.4`), así que a quien usa Pest no le llega nada de más, y el código está en un
+        solo lugar;
+      - los métodos se llaman como en Laravel: `postJson()` envía JSON y `post()` un formulario. Cada test dice qué
+        envía, y muchos ya conocen esos nombres;
+      - cada test carga la aplicación de `bootstrap/app.php`, como `touch-console`, y tiene la suya. Un método se
+        puede sobrescribir para crearla de otra forma;
+      - con Pest, funciones como `postJson()` que devuelven la misma respuesta, con los mismos `assert`. Así hay una
+        sola API que aprender, sin `expect()` aparte.
+      El plan está en el `TODO.md` de `touch-phpunit-testing`. Touch no cambia. Los dos se publicaron en Packagist
+      como `v0.1.0` el 2026-12-30, con la CI de GitHub en cola por un incidente de Actions: se comprobaron en local
+      con PHPUnit 13 y 12, y Pest 5 y 4.
 - [x] `touch-console`: la consola. Grande. Decidido por el autor el 2026-12-29 y publicada en Packagist como
       `v0.1.0` el mismo día; el plan está en "Hecho", y lo que sigue, en el `TODO.md` de ese repositorio.
 - [ ] `touch-eloquent`: el plugin de Eloquent fuera de Touch, con migraciones y sus comandos. Grande. El
